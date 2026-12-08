@@ -16,12 +16,10 @@ class RateLimitFilterTest {
     @Test
     void limitsLoginRequestsFromSameClientAddress() throws Exception {
         RateLimitFilter filter = new RateLimitFilter(2, 60_000);
-        MockFilterChain chain = new MockFilterChain();
-
         for (int i = 0; i < 2; i++) {
             MockHttpServletRequest request = loginRequest();
             MockHttpServletResponse response = new MockHttpServletResponse();
-            filter.doFilter(request, response, chain);
+            filter.doFilter(request, response, new MockFilterChain());
             assertEquals(200, response.getStatus());
         }
 
