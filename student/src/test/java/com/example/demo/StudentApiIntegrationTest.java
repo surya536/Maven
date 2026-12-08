@@ -186,6 +186,23 @@ class StudentApiIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+
+    @Test
+    void invalidLoginReturnsUnauthorizedWithoutLeakingDetails() throws Exception {
+        String login = """
+                {
+                  "email": "unknown@example.com",
+                  "password": "Wrong-Password-123"
+                }
+                """;
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(login))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid email or password"));
+    }
+
     @Test
     void duplicateRegistrationReturnsConflict() throws Exception {
         String registration = """
