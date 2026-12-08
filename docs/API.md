@@ -109,7 +109,18 @@ Common errors:
 - `403`: authenticated user lacks the role required by the endpoint.
 - `404`: requested student does not exist.
 - `409`: email is already registered.
+- `429`: authentication endpoint rate limit exceeded; retry after the number of seconds in the `Retry-After` header.
 - `500`: generic server error without internal diagnostics.
+
+## Authentication rate limiting
+
+`POST /api/auth/login` and `POST /api/auth/register` are limited per client IP address
+using a fixed window. The default allows 10 requests per 60 seconds; excess requests
+receive `429 Too Many Requests` and a `Retry-After` header. Configure
+`AUTH_RATE_LIMIT_MAX_REQUESTS` and `AUTH_RATE_LIMIT_WINDOW_MS` for your deployment.
+Other API routes are not limited by this application filter. Add gateway-level limits
+for broader abuse protection. The application uses the servlet remote address and
+does not trust client-supplied `X-Forwarded-For` headers.
 
 ## Audit trail
 
