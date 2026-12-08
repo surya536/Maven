@@ -1,4 +1,25 @@
 services:
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in student/.env}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 192m
+    cpus: 0.5
+    pids_limit: 64
+
   student-api:
     build:
       context: .
@@ -12,6 +33,12 @@ services:
       SERVER_PORT: "8081"
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75.0 -Djava.io.tmpdir=/tmp"
       SPRING_PROFILES_ACTIVE: prod
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in student/.env}
+    depends_on:
+      redis:
+        condition: service_healthy
     ports:
       # Bind only to loopback. Terminate public HTTPS at a trusted reverse proxy.
       - "127.0.0.1:${HOST_PORT:-8081}:8081"
@@ -25,3 +52,6 @@ services:
     mem_limit: 512m
     cpus: 1.0
     pids_limit: 128
+
+volumes:
+  redis-data:
