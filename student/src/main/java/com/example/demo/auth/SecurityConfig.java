@@ -61,6 +61,8 @@ public class SecurityConfig {
             .authorizeRequests()
                 .antMatchers("/api/auth/**", "/v3/api-docs/**", "/swagger-ui/**",
                         "/swagger-ui.html").permitAll()
+                .antMatchers("/actuator/health/**", "/actuator/info").permitAll()
+                .antMatchers("/actuator/**").hasRole("ADMIN")
                 .antMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .antMatchers(HttpMethod.GET, "/api/students/**").hasAnyRole("USER", "ADMIN")
                 .antMatchers(HttpMethod.POST, "/api/students/**").hasRole("ADMIN")

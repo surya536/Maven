@@ -124,9 +124,29 @@ tamper-evident monitoring; database audit rows alone are not a tamper-proof arch
 Invalid or expired tokens receive `401 Unauthorized`. Invalid credentials return a
 generic message and do not reveal whether an email exists.
 
+## Monitoring and request tracing
+
+Spring Boot Actuator exposes only `/actuator/health`, `/actuator/info`, and
+`/actuator/metrics`. Health and info are public with sensitive details hidden;
+all other exposed actuator endpoints, including metrics, require `ROLE_ADMIN`.
+Use an ADMIN bearer token when querying `/actuator/metrics`.
+
+Every HTTP response includes `X-Request-ID`. A caller-provided value is accepted only
+when it contains 1–64 letters, digits, dots, underscores, or hyphens; otherwise the
+application generates a UUID. Request logs include this ID, HTTP method, path,
+status, and duration. Request bodies, query strings, authorization headers, JWTs,
+and passwords are deliberately excluded. Forward the ID to a centralized log
+platform to correlate events across services.
+
+Actuator metrics are process-local. Configure a secure metrics backend and alerting
+platform for production; do not expose management endpoints directly to the public
+internet. For multiple instances, aggregate metrics centrally.
+
 ## Production checklist
 
 - Enforce HTTPS and secure the database connection with TLS certificate validation.
+- Restrict Actuator metrics access to administrators and collect metrics/logs in a protected centralized platform.
+- Configure alerts for repeated 401/403/429 responses, elevated 5xx rates, latency spikes, and unhealthy application/database status.
 - Store JWT and database secrets in a secret manager; rotate them after exposure.
 - Keep application-level login/registration limits enabled and add reverse-proxy/API-gateway limits.
 - The in-memory application limiter is per application instance; use a shared store or gateway enforcement when running multiple instances.
