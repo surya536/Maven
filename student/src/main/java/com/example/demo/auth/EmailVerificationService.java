@@ -45,7 +45,7 @@ public class EmailVerificationService {
         emailSender.send(user.getEmail(), rawToken);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public void verify(String rawToken) {
         String tokenHash = sha256(rawToken);
         EmailVerificationToken token = tokenRepository.findByTokenHash(tokenHash)
