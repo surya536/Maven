@@ -42,6 +42,16 @@ groups:
 
   - name: student-api-security
     rules:
+      - alert: StudentApiRateLimitStoreUnavailable
+        expr: sum(increase(app_auth_rate_limit_storage_errors_total{job="student-api"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: student-api
+        annotations:
+          summary: Shared Redis rate-limit storage is unavailable
+          description: The API failed to reach Redis and is failing closed on authentication endpoints. Check Redis health, connectivity, credentials, and recent restarts.
+
       - alert: StudentApiAuthenticationRateLimitSpike
         expr: sum(increase(app_auth_rate_limit_rejections_total{job="student-api"}[5m])) > 20
         for: 2m
