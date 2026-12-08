@@ -19,11 +19,13 @@ import com.example.demo.service.StudentService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 @RestController
 @RequestMapping("/api/students")
 @CrossOrigin(origins = {"http://localhost:3000", "http://localhost:5173"})
 @Tag(name = "Students", description = "Create, retrieve, update and delete student records")
+@SecurityRequirement(name = "bearerAuth")
 public class StudentControler {
 
     private final StudentService service;

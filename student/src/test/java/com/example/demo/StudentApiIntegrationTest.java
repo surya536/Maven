@@ -1,5 +1,7 @@
 package com.example.demo;
 
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -7,16 +9,21 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.demo.auth.AppUserRepository;
+import com.example.demo.repository.StudentRepository;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-
-import com.example.demo.repository.StudentRepository;
+import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -29,12 +36,20 @@ class StudentApiIntegrationTest {
     @Autowired
     private StudentRepository repository;
 
+    @Autowired
+    private AppUserRepository userRepository;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
     @BeforeEach
     void cleanDatabase() {
         repository.deleteAll();
+        userRepository.deleteAll();
     }
 
     @Test
+    @WithMockUser(username = "tester@example.com", roles = "USER")
     void studentCrudEndpointsWorkAgainstTestDatabase() throws Exception {
         String createRequest = """
                 {
@@ -90,6 +105,7 @@ class StudentApiIntegrationTest {
     }
 
     @Test
+    @WithMockUser(username = "tester@example.com", roles = "USER")
     void createEndpointRejectsInvalidStudentPayload() throws Exception {
         String invalidRequest = """
                 {
@@ -112,9 +128,98 @@ class StudentApiIntegrationTest {
     }
 
     @Test
+    @WithMockUser(username = "tester@example.com", roles = "USER")
     void getMissingStudentReturnsNotFound() throws Exception {
         mockMvc.perform(get("/api/students/{id}", 99999))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    void studentEndpointsRejectRequestsWithoutAuthentication() throws Exception {
+        mockMvc.perform(get("/api/students"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void registrationHashesPasswordAndLoginReturnsUsableJwt() throws Exception {
+        String registration = """
+                {
+                  "email": "student@example.com",
+                  "password": "Strong-Test-Password-123"
+                }
+                """;
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registration))
+                .andExpect(status().isCreated());
+
+        String storedHash = userRepository.findByEmail("student@example.com")
+                .orElseThrow()
+                .getPassword();
+        assertNotEquals("Strong-Test-Password-123", storedHash);
+        assertTrue(storedHash.startsWith("$2"));
+
+        String login = """
+                {
+                  "email": "student@example.com",
+                  "password": "Strong-Test-Password-123"
+                }
+                """;
+
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(login))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.expiresIn").value(3600))
+                .andReturn();
+
+        JsonNode response = objectMapper.readTree(
+                loginResult.getResponse().getContentAsString());
+        String token = response.get("accessToken").asText();
+        assertTrue(token.length() > 20);
+
+        mockMvc.perform(get("/api/students")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
+
+    @Test
+    void invalidLoginReturnsUnauthorizedWithoutLeakingDetails() throws Exception {
+        String login = """
+                {
+                  "email": "unknown@example.com",
+                  "password": "Wrong-Password-123"
+                }
+                """;
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(login))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid email or password"));
+    }
+
+    @Test
+    void duplicateRegistrationReturnsConflict() throws Exception {
+        String registration = """
+                {
+                  "email": "duplicate@example.com",
+                  "password": "Strong-Test-Password-123"
+                }
+                """;
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registration))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registration))
+                .andExpect(status().isConflict());
     }
 }
