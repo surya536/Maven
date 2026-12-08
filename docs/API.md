@@ -111,6 +111,13 @@ Common errors:
 - `409`: email is already registered.
 - `500`: generic server error without internal diagnostics.
 
+## Audit trail
+
+Student create, update, and delete operations produce an audit event containing the
+authenticated actor email, action, student ID, and UTC timestamp. Student data and
+passwords are excluded from audit records. The audit table is internal and is not
+exposed through a public API endpoint.
+
 ## CORS and browser clients
 
 The controller currently allows browser requests from `http://localhost:3000` and
