@@ -3,6 +3,7 @@ package com.example.demo.observability;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.util.List;
@@ -74,9 +75,8 @@ class RequestObservabilityFilterTest {
             assertFalse(event.getFormattedMessage().contains("very-secret-reset-token"));
             assertFalse(event.getFormattedMessage().contains("very-secret-access-token"));
             assertFalse(event.getFormattedMessage().contains("token="));
-            assertEquals("http_request method=GET path=/api/auth/reset-password status=200 durationMs="
-                    .substring(0, "http_request method=GET path=/api/auth/reset-password status=200 durationMs=".length() - 1),
-                    event.getFormattedMessage().substring(0, "http_request method=GET path=/api/auth/reset-password status=200 durationMs=".length() - 1));
+            assertTrue(event.getFormattedMessage().startsWith(
+                    "http_request method=GET path=/api/auth/reset-password status=200 durationMs="));
         } finally {
             logger.detachAppender(appender);
             appender.stop();
