@@ -6,6 +6,7 @@
 - Public login: `POST /api/auth/login`
 - BCrypt password hashing
 - Stateless JWT bearer authentication for all other endpoints
+- Role-based authorization: `ROLE_USER` can read student records; `ROLE_ADMIN` can create, update, and delete
 - One-hour token lifetime by default
 - Every self-registered account receives `ROLE_USER`; registration cannot assign elevated roles
 - Swagger UI advertises the HTTP Bearer JWT scheme
@@ -48,6 +49,39 @@ The runtime database account needs only the privileges required by the applicati
 (for this table: SELECT and INSERT; include UPDATE/DELETE only if later features need
 them). Do not grant schema administration privileges to the runtime account. Use a
 separate migration account for DDL.
+
+## Role-based access control
+
+| Role | List/get students | Create/bulk create | Update | Delete |
+|---|---:|---:|---:|---:|
+| `ROLE_USER` | Yes | No | No | No |
+| `ROLE_ADMIN` | Yes | Yes | Yes | Yes |
+
+Every public registration is assigned `ROLE_USER`. The registration request does not
+accept a role field, and the server ignores any attempt to supply one.
+
+### Provision the first administrator
+
+1. Register the intended administrator through the normal registration endpoint.
+2. Verify the account identity through your organization's approved process.
+3. Have a DBA or authorized operator run the following statement using a separate
+   privileged database session (not the application's runtime database account):
+
+```sql
+UPDATE app_users
+SET role = 'ROLE_ADMIN'
+WHERE email = 'verified-admin@example.com'
+  AND role = 'ROLE_USER';
+```
+
+4. Confirm exactly one intended account was updated. The user must log in again to
+   obtain a fresh JWT after the role change.
+
+Do not expose an admin-registration endpoint or allow a client to choose its role.
+Keep administrator provisioning restricted, audited, and separate from normal signup.
+The application reloads current user authorities from the database when validating
+each bearer token, so role changes take effect for subsequent requests after login
+with a newly issued token.
 
 ## API usage
 
