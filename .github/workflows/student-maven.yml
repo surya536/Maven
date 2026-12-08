@@ -1,0 +1,29 @@
+name: Student Maven CI
+
+on:
+  push:
+    paths:
+      - "student/**"
+      - ".github/workflows/student-maven.yml"
+  pull_request:
+    paths:
+      - "student/**"
+      - ".github/workflows/student-maven.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run Maven verification
+        working-directory: student
+        run: ./mvnw --batch-mode --no-transfer-progress clean verify
