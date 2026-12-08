@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.demo.auth.AppUserRepository;
 import com.example.demo.auth.EmailVerificationTokenRepository;
+import com.example.demo.auth.PasswordResetTokenRepository;
 import com.example.demo.audit.StudentAuditRepository;
 import com.example.demo.repository.StudentRepository;
 
@@ -51,6 +52,9 @@ class StudentApiIntegrationTest {
     private EmailVerificationTokenRepository verificationTokenRepository;
 
     @Autowired
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Autowired
     private StudentAuditRepository auditRepository;
 
     @Autowired
@@ -63,6 +67,7 @@ class StudentApiIntegrationTest {
     void cleanDatabase() {
         repository.deleteAll();
         auditRepository.deleteAll();
+        passwordResetTokenRepository.deleteAll();
         verificationTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
