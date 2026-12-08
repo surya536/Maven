@@ -32,7 +32,7 @@ public class AuthController {
 
     @Operation(summary = "Verify email", description = "Consumes a single-use email verification token.")
     @PostMapping("/verify-email")
-    public ResponseEntity<Void> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+    public ResponseEntity<Void> verifyEmail(@Valid @RequestBody EmailVerificationRequest request) {
         authService.verifyEmail(request.getToken());
         return ResponseEntity.ok().build();
     }
