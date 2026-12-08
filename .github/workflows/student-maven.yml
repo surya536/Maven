@@ -5,20 +5,47 @@ on:
     paths:
       - "student/**"
       - ".github/workflows/student-maven.yml"
+      - ".github/dependabot.yml"
+      - "docs/ci-cd-security-gates.md"
   pull_request:
     paths:
       - "student/**"
       - ".github/workflows/student-maven.yml"
+      - ".github/dependabot.yml"
+      - "docs/ci-cd-security-gates.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: student-security-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test:
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: always
+
+  security-and-build:
+    name: Security scans and build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout source without submodule processing
         run: |
           git init
           git remote add origin https://github.com/${{ github.repository }}.git
-          git fetch --depth=1 origin ${{ github.sha }}
+          git fetch --depth=1 --no-recurse-submodules origin ${{ github.sha }}
           git checkout --detach FETCH_HEAD
 
       - name: Set up Java 17
@@ -27,14 +54,50 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
+          cache-dependency-path: student/pom.xml
 
       - name: Verify Maven installation
         run: mvn --version
+
+      - name: Detect leaked secrets in the checked-out source
+        run: |
+          mkdir -p "${{ runner.temp }}/gitleaks"
+          set +e
+          docker run --rm -v "${{ github.workspace }}:/repo" -v "${{ runner.temp }}/gitleaks:/reports" zricethezav/gitleaks:v8.24.3 detect --source=/repo --no-git --redact=100 --report-format json --report-path=/reports/report.json --exit-code 1
+          scan_status=$?
+          jq -r '.[] | [.RuleID, .File, (.StartLine|tostring), .Description] | @tsv' "${{ runner.temp }}/gitleaks/report.json"
+          exit "$scan_status"
+
+      - name: Scan source dependencies and configuration
+        run: |
+          docker run --rm -v "${{ github.workspace }}/student:/work" -w /work aquasec/trivy:0.58.1 fs --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 0 --format table .
 
       - name: Run Maven verification
         working-directory: student
         run: mvn --batch-mode --no-transfer-progress clean verify
 
+      - name: Generate CycloneDX dependency SBOM
+        working-directory: student
+        run: mvn --batch-mode --no-transfer-progress org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom -DoutputFormat=json -DoutputName=bom
+
       - name: Build production Docker image
         working-directory: student
-        run: docker build --tag student-api:ci .
+        run: docker build --pull --tag student-api:ci .
+
+      - name: Scan production Docker image
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1 image --scanners vuln --vuln-type os --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format table student-api:ci
+
+      - name: Generate container image SBOM
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "${{ github.workspace }}:/work" -w /work aquasec/trivy:0.58.1 image --format cyclonedx --output student-image.cdx.json student-api:ci
+
+      - name: Upload software bills of materials
+        uses: actions/upload-artifact@v4
+        with:
+          name: student-sbom-${{ github.sha }}
+          path: |
+            student/target/bom.json
+            student-image.cdx.json
+          if-no-files-found: error
+          retention-days: 90
