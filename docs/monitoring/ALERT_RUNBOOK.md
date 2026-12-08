@@ -62,6 +62,14 @@ endpoint and use the organization's approved machine-to-machine authentication.
 - Use sampled traces or targeted diagnostics; avoid enabling broad DEBUG/SQL-bind
   logging in production.
 
+### StudentApiRateLimitStoreUnavailable — critical
+
+- Check Redis container/service health, memory pressure, restart history, and network reachability.
+- Verify `REDIS_HOST`, `REDIS_PORT`, and secret-manager delivery of `REDIS_PASSWORD`.
+- Confirm the API and Redis are on the intended private network and that Redis is not publicly exposed.
+- Restore Redis availability; authentication endpoints intentionally return HTTP 503 rather than bypassing rate limits.
+- After recovery, verify login, registration, and token endpoints and monitor the storage-error counter.
+
 ### StudentApiAuthenticationRateLimitSpike — warning
 
 - Review counts by the fixed endpoint label and correlate with gateway/WAF logs.

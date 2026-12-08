@@ -25,12 +25,14 @@ Required variables:
 - `JWT_SECRET` (Base64-encoded random key, at least 32 bytes)
 - `JWT_REFRESH_EXPIRATION_MS` (refresh-token absolute lifetime in milliseconds; default 2592000000)
 - `CORS_ALLOWED_ORIGINS` (comma-separated exact frontend origins, e.g. `https://app.example.com`; no wildcard)
+- `REDIS_PASSWORD` (long random secret for the private Redis service used by authentication rate limiting)
 - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`
 - `EMAIL_VERIFICATION_URL` (public HTTPS frontend verification page)
 - `PASSWORD_RESET_URL` (public HTTPS frontend password reset page)
 
-Optional tuning variables include `JWT_EXPIRATION_MS`, `AUTH_RATE_LIMIT_MAX_REQUESTS`,
-`AUTH_RATE_LIMIT_WINDOW_MS`, the SMTP flags, and the Hikari pool settings.
+Optional tuning variables include `JWT_EXPIRATION_MS`, `REDIS_HOST`, `REDIS_PORT`,
+`AUTH_RATE_LIMIT_MAX_REQUESTS`, `AUTH_RATE_LIMIT_WINDOW_MS`, the SMTP flags, and
+the Hikari pool settings.
 
 ## 2. Apply database migrations first
 
@@ -63,6 +65,11 @@ docker compose logs --tail=100 student-api
 ```
 
 The Compose configuration:
+- Starts a private Redis 7 service with password authentication, persistence, a health check,
+  and resource limits; Redis has no published host port.
+- Waits for Redis health before starting the API.
+- Shares the Redis-backed authentication request counters across API replicas that use
+  the same Redis instance and namespace.
 - Builds a multi-stage Java 17 image.
 - Runs the application as UID/GID 10001, not root.
 - Drops Linux capabilities and prevents privilege escalation.
@@ -92,6 +99,14 @@ restrictive Permissions-Policy headers. Keep HTTPS termination at the trusted pr
 - `GET /actuator/health/liveness` is the process liveness probe.
 - `GET /actuator/health/readiness` is the readiness probe and includes readiness
   indicators configured by Spring Boot.
+
+The authentication rate limiter uses an atomic Redis `INCR` plus first-request `PEXPIRE`
+script, so concurrent API instances share the same per-client, per-auth-endpoint fixed
+window. Client addresses are SHA-256 hashed before being used in Redis keys; raw IP
+addresses are not stored as Redis key components. Redis is required for auth write
+endpoints: if it is unavailable, those requests fail closed with HTTP 503 rather than
+silently bypassing throttling. Keep Redis private, password protected, and reachable
+only from the API and approved operators.
 
 Use these endpoints in your orchestrator or reverse proxy health checks. Metrics at
 `/actuator/metrics` and `/actuator/prometheus` require an ADMIN bearer token; never
@@ -164,6 +179,9 @@ Do not delete persistent database storage during an application rollback.
 - [ ] Set exact HTTPS frontend origins in `CORS_ALLOWED_ORIGINS`; verify preflight requests from each frontend.
 - [ ] Enable HTTPS at a trusted reverse proxy and restrict direct app-port access.
 - [ ] Configure trusted proxy headers only when traffic can reach the app through that proxy.
+- [ ] Keep Redis private, password protected, backed up as appropriate, and restricted to API/operations network access.
+- [ ] Configure a strong unique `REDIS_PASSWORD` through secret management; never commit it.
+- [ ] Verify authentication endpoints return HTTP 503 if Redis is unavailable and recover normally after Redis returns.
 - [ ] Keep Actuator metrics private and configure centralized JSON log collection, metrics, and alerts.
 - [ ] Set production log levels to INFO/WARN and verify that tokens, credentials, request bodies, and query strings are not logged.
 - [ ] Back up the database and test restoration and rollback procedures.

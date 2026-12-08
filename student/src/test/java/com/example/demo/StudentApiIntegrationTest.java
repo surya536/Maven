@@ -17,6 +17,7 @@ import com.example.demo.auth.AppUserRepository;
 import com.example.demo.auth.EmailVerificationTokenRepository;
 import com.example.demo.auth.PasswordResetTokenRepository;
 import com.example.demo.auth.RefreshTokenRepository;
+import com.example.demo.auth.RateLimitService;
 import com.example.demo.audit.StudentAuditRepository;
 import com.example.demo.repository.StudentRepository;
 
@@ -66,6 +67,10 @@ class StudentApiIntegrationTest {
 
     @MockBean
     private JavaMailSender mailSender;
+
+    // Integration tests isolate application behavior from an external Redis service.
+    @MockBean
+    private RateLimitService rateLimitService;
 
     @BeforeEach
     void cleanDatabase() {
