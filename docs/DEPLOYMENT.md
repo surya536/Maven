@@ -22,6 +22,7 @@ database password and configure a TLS-verified MySQL JDBC URL. The database host
 Required variables:
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
 - `JWT_SECRET` (Base64-encoded random key, at least 32 bytes)
+- `JWT_REFRESH_EXPIRATION_MS` (refresh-token absolute lifetime in milliseconds; default 2592000000)
 - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`
 - `EMAIL_VERIFICATION_URL` (public HTTPS frontend verification page)\n- `PASSWORD_RESET_URL` (public HTTPS frontend password reset page)\n- `PASSWORD_RESET_URL` (public HTTPS frontend password reset page)
 
@@ -33,7 +34,7 @@ Optional tuning variables include `JWT_EXPIRATION_MS`, `AUTH_RATE_LIMIT_MAX_REQU
 The application uses `spring.jpa.hibernate.ddl-auto=validate`. It does not create or
 modify production tables. Before deployment, apply the reviewed migrations for the
 existing `students` table, `app_users`, `email_verified` and
-`email_verification_tokens`, and `student_audit_events`. Use a separate migration
+`email_verification_tokens`, `password_reset_tokens`, `refresh_tokens`, and `student_audit_events`. Use a separate migration
 identity for DDL and a least-privilege runtime account. See
 [Database Security](DATABASE_SECURITY.md) and [Authentication](AUTHENTICATION.md)
 for the email verification migration SQL and required grants.
@@ -98,6 +99,7 @@ Do not delete persistent database storage during an application rollback.
 - [ ] Use a dedicated runtime DB account with least-privilege grants.
 - [ ] Apply and verify schema migrations before app startup.
 - [ ] Configure a verified SMTP sender, HTTPS email-verification frontend, and HTTPS password-reset frontend.
+- [ ] Configure refresh-token expiry and ensure clients store refresh tokens in a secure platform-protected location.
 - [ ] Enable HTTPS at a trusted reverse proxy and restrict direct app-port access.
 - [ ] Configure trusted proxy headers only when traffic can reach the app through that proxy.
 - [ ] Keep Actuator metrics private and configure centralized logs, metrics, and alerts.
