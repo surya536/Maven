@@ -6,13 +6,13 @@ on:
       - "student/**"
       - ".github/workflows/**"
       - ".github/dependabot.yml"
-      - "docs/ci-cd-security-gates.md"
+      - "docs/**"
   pull_request:
     paths:
       - "student/**"
       - ".github/workflows/**"
       - ".github/dependabot.yml"
-      - "docs/ci-cd-security-gates.md"
+      - "docs/**"
 
 permissions:
   contents: read
