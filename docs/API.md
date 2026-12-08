@@ -122,6 +122,19 @@ Other API routes are not limited by this application filter. Add gateway-level l
 for broader abuse protection. The application uses the servlet remote address and
 does not trust client-supplied `X-Forwarded-For` headers.
 
+## Operational monitoring
+
+- Health: `GET /actuator/health` (public; response details are hidden)
+- Application info: `GET /actuator/info` (public)
+- Metrics index and individual metrics: `GET /actuator/metrics` and
+  `GET /actuator/metrics/{name}` (requires `ROLE_ADMIN`)
+
+Only `health`, `info`, and `metrics` are exposed over HTTP. Supply a valid ADMIN JWT
+for metrics requests. Each HTTP response includes an `X-Request-ID` header. Clients
+may supply a safe ID using the same header; invalid values are replaced with a
+generated UUID. Server logs include the request ID, method, path, status, and duration.
+Request bodies, query strings, authorization headers, and credentials are not logged.
+
 ## Audit trail
 
 Student create, update, and delete operations produce an audit event containing the
