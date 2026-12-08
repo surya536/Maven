@@ -23,6 +23,7 @@ Required variables:
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
 - `JWT_SECRET` (Base64-encoded random key, at least 32 bytes)
 - `JWT_REFRESH_EXPIRATION_MS` (refresh-token absolute lifetime in milliseconds; default 2592000000)
+- `CORS_ALLOWED_ORIGINS` (comma-separated exact frontend origins, e.g. `https://app.example.com`; no wildcard)
 - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`
 - `EMAIL_VERIFICATION_URL` (public HTTPS frontend verification page)
 - `PASSWORD_RESET_URL` (public HTTPS frontend password reset page)
@@ -35,10 +36,10 @@ Optional tuning variables include `JWT_EXPIRATION_MS`, `AUTH_RATE_LIMIT_MAX_REQU
 The application uses `spring.jpa.hibernate.ddl-auto=validate`. It does not create or
 modify production tables. Before deployment, apply the reviewed migrations for the
 existing `students` table, `app_users`, `email_verified` and
-`email_verification_tokens`, `password_reset_tokens`, `refresh_tokens`, and `student_audit_events`. Use a separate migration
-identity for DDL and a least-privilege runtime account. See
-[Database Security](DATABASE_SECURITY.md) and [Authentication](AUTHENTICATION.md)
-for the email verification migration SQL and required grants.
+`email_verification_tokens`, `password_reset_tokens`, `refresh_tokens`, and
+`student_audit_events`. Use a separate migration identity for DDL and a least-privilege
+runtime account. See [Database Security](DATABASE_SECURITY.md) and
+[Authentication](AUTHENTICATION.md) for the email verification migration SQL and required grants.
 
 Do not start the container until migrations are complete and the runtime account has
 the required grants.
@@ -67,7 +68,19 @@ The API is available locally at `http://127.0.0.1:8081`. Put a trusted reverse p
 in front of it, configure HTTPS with valid certificates, and allow inbound traffic to
 the application port only from that proxy. Do not expose Actuator metrics publicly.
 
-## 4. Health and readiness
+## 4. CORS and response security headers
+
+Set `CORS_ALLOWED_ORIGINS` to the exact browser origins that host the frontend.
+Include the scheme and port when applicable, with comma separation for multiple
+frontends. Do not include paths or trailing slashes, and never use `*`. Production
+configuration requires this variable explicitly.
+
+The API allows only the required HTTP methods and request headers, does not enable
+credentialed cross-origin requests, and exposes the request correlation ID header.
+The security filter chain also sends anti-framing, strict referrer-policy, and
+restrictive Permissions-Policy headers. Keep HTTPS termination at the trusted proxy.
+
+## 5. Health and readiness
 
 - `GET /actuator/health` reports application health without component details.
 - `GET /actuator/health/liveness` is the process liveness probe.
@@ -78,7 +91,7 @@ Use these endpoints in your orchestrator or reverse proxy health checks. Metrics
 `/actuator/metrics` require an ADMIN bearer token; aggregate metrics centrally for
 multi-instance deployments.
 
-## 5. Update and rollback
+## 6. Update and rollback
 
 Build a new immutable image for each reviewed release, deploy it to a staging
 environment, run smoke tests, then promote the exact image digest to production.
@@ -93,7 +106,7 @@ docker compose logs --tail=100 -f student-api
 
 Do not delete persistent database storage during an application rollback.
 
-## 6. Production checklist
+## 7. Production checklist
 
 - [ ] Replace all example secrets and keep `.env` out of source control.
 - [ ] Rotate any database credential that was ever committed to Git history.
@@ -102,6 +115,7 @@ Do not delete persistent database storage during an application rollback.
 - [ ] Configure a verified SMTP sender, HTTPS email-verification frontend, and HTTPS password-reset frontend.
 - [ ] Configure refresh-token absolute expiry and secure client-side refresh-token storage.
 - [ ] Configure refresh-token expiry and ensure clients store refresh tokens in a secure platform-protected location.
+- [ ] Set exact HTTPS frontend origins in `CORS_ALLOWED_ORIGINS`; verify preflight requests from each frontend.
 - [ ] Enable HTTPS at a trusted reverse proxy and restrict direct app-port access.
 - [ ] Configure trusted proxy headers only when traffic can reach the app through that proxy.
 - [ ] Keep Actuator metrics private and configure centralized logs, metrics, and alerts.
