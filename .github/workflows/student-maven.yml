@@ -64,15 +64,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Scan source dependencies and configuration
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: fs
-          scan-ref: student
-          scanners: vuln,misconfig
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          format: table
+        run: |
+          docker run --rm -v "${{ github.workspace }}/student:/work" -w /work aquasec/trivy:0.58.1 fs --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format table .
 
       - name: Run Maven verification
         working-directory: student
@@ -87,24 +80,12 @@ jobs:
         run: docker build --pull --tag student-api:ci .
 
       - name: Scan production Docker image
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: student-api:ci
-          scan-type: image
-          scanners: vuln
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          format: table
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1 image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format table student-api:ci
 
       - name: Generate container image SBOM
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: student-api:ci
-          scan-type: image
-          format: cyclonedx
-          output: student-image.cdx.json
-          exit-code: "0"
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "${{ github.workspace }}:/work" -w /work aquasec/trivy:0.58.1 image --format cyclonedx --output student-image.cdx.json student-api:ci
 
       - name: Upload software bills of materials
         uses: actions/upload-artifact@v4
