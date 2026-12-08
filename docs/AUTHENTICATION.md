@@ -171,3 +171,20 @@ Actuator metrics are process-local. Configure a secure metrics backend and alert
 - Add an explicit administrator provisioning process; never accept roles from public registration payloads.
 - Consider refresh-token rotation/revocation if long-lived sessions are required.
 - Review data privacy, retention, audit logging, and access policies before storing real student records.
+
+
+## Forgot password and reset password
+
+- `POST /api/auth/forgot-password` accepts `{"email":"user@example.com"}` and always returns `202 Accepted`. A reset email is sent only when the address belongs to an existing, email-verified account. The response does not disclose whether an account exists.
+- `POST /api/auth/reset-password` accepts `{"token":"...","newPassword":"A-New-Password-123"}`. The new password must contain 12–72 characters.
+- Reset links expire after one hour and can be used only once. Requesting another reset invalidates the previous outstanding reset link for that account.
+- Tokens use 256 bits of cryptographically secure randomness. Only the SHA-256 token hash is stored; the raw token is sent by email and is not returned by the API or written to application logs.
+- The new password is stored using BCrypt. All outstanding reset tokens for the account are deleted after a successful reset.
+- Both endpoints are covered by the authentication rate limiter. The in-memory limiter is per instance; use gateway/shared-store limits for multi-instance production.
+- Configure `PASSWORD_RESET_URL` to a public HTTPS frontend page. The frontend must read the token, POST it to the reset endpoint, and remove the token from the browser URL/history immediately. Avoid third-party scripts on this page and set a strict Referrer-Policy such as `no-referrer`.
+
+The current access JWTs are stateless and remain valid until their configured expiry even after a password reset. Keep the JWT lifetime short; token-version or session-revocation support is a separate enhancement.
+
+### Password reset database migration
+
+Apply `docs/migrations/password-reset-mysql8.sql` after the email-verification migration and before deploying this version. The runtime database account requires SELECT, INSERT, and DELETE on `password_reset_tokens`, plus UPDATE on `app_users`. Use a separate migration identity for DDL.
