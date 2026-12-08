@@ -65,7 +65,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (requestCount > maxRequests) {
             long retryAfterSeconds = Math.max(1,
                     (window.startedAt + windowMs - now + 999) / 1000);
-            response.setStatus(HttpServletResponse.SC_TOO_MANY_REQUESTS);
+            response.setStatus(429);
             response.setHeader("Retry-After", String.valueOf(retryAfterSeconds));
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.getWriter().write(
