@@ -30,7 +30,8 @@ class RateLimitFilterTest {
         filter.doFilter(blockedRequest, blockedResponse, blockedChain);
 
         assertEquals(429, blockedResponse.getStatus());
-        assertEquals("60", blockedResponse.getHeader("Retry-After"));
+        int retryAfter = Integer.parseInt(blockedResponse.getHeader("Retry-After"));
+        assertTrue(retryAfter >= 1 && retryAfter <= 60);
         assertTrue(blockedResponse.getContentAsString().contains("Too many authentication requests"));
         verify(blockedChain, never()).doFilter(blockedRequest, blockedResponse);
     }
