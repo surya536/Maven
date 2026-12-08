@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.demo.auth.AppUserRepository;
 import com.example.demo.auth.EmailVerificationTokenRepository;
 import com.example.demo.auth.PasswordResetTokenRepository;
+import com.example.demo.auth.RefreshTokenRepository;
 import com.example.demo.audit.StudentAuditRepository;
 import com.example.demo.repository.StudentRepository;
 
@@ -55,6 +56,9 @@ class StudentApiIntegrationTest {
     private PasswordResetTokenRepository passwordResetTokenRepository;
 
     @Autowired
+    private RefreshTokenRepository refreshTokenRepository;
+
+    @Autowired
     private StudentAuditRepository auditRepository;
 
     @Autowired
@@ -67,6 +71,7 @@ class StudentApiIntegrationTest {
     void cleanDatabase() {
         repository.deleteAll();
         auditRepository.deleteAll();
+        refreshTokenRepository.deleteAll();
         passwordResetTokenRepository.deleteAll();
         verificationTokenRepository.deleteAll();
         userRepository.deleteAll();
@@ -395,6 +400,17 @@ class StudentApiIntegrationTest {
                         .content(verifyRequest))
                 .andExpect(status().isOk());
 
+        String initialLogin = """
+                {"email":"reset-user@example.com","password":"Original-Password-123"}
+                """;
+        MvcResult initialLoginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(initialLogin))
+                .andExpect(status().isOk())
+                .andReturn();
+        String sessionRefreshToken = objectMapper.readTree(
+                initialLoginResult.getResponse().getContentAsString()).get("refreshToken").asText();
+
         String forgotRequest = """
                 {"email":"reset-user@example.com"}
                 """;
@@ -422,6 +438,13 @@ class StudentApiIntegrationTest {
 
         assertEquals(0, passwordResetTokenRepository.count());
 
+        String oldSessionRefreshRequest = objectMapper.writeValueAsString(
+                java.util.Collections.singletonMap("refreshToken", sessionRefreshToken));
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(oldSessionRefreshRequest))
+                .andExpect(status().isUnauthorized());
+
         String oldLogin = """
                 {"email":"reset-user@example.com","password":"Original-Password-123"}
                 """;
@@ -443,5 +466,117 @@ class StudentApiIntegrationTest {
                         .content(resetRequest))
                 .andExpect(status().isBadRequest());
     }
+
+
+    @Test
+    void refreshTokenRotatesAndReplayRevokesTheEntireFamily() throws Exception {
+        String registration = """
+                {"email":"rotation-user@example.com","password":"Original-Password-123"}
+                """;
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registration))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<SimpleMailMessage> verificationMail =
+                ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(verificationMail.capture());
+        String verificationToken = verificationMail.getValue().getText()
+                .replaceAll("(?s).*token=([A-Za-z0-9_-]+).*", "$1");
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Collections.singletonMap("token", verificationToken))))
+                .andExpect(status().isOk());
+
+        String login = """
+                {"email":"rotation-user@example.com","password":"Original-Password-123"}
+                """;
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(login))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refreshToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshExpiresIn").isNumber())
+                .andReturn();
+        String originalRefreshToken = objectMapper.readTree(
+                loginResult.getResponse().getContentAsString()).get("refreshToken").asText();
+        assertEquals(1, refreshTokenRepository.count());
+
+        String refreshRequest = objectMapper.writeValueAsString(
+                java.util.Collections.singletonMap("refreshToken", originalRefreshToken));
+        MvcResult refreshResult = mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshRequest))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andReturn();
+        String rotatedRefreshToken = objectMapper.readTree(
+                refreshResult.getResponse().getContentAsString()).get("refreshToken").asText();
+        assertNotEquals(originalRefreshToken, rotatedRefreshToken);
+        assertEquals(2, refreshTokenRepository.count());
+        assertEquals(1, refreshTokenRepository.findAll().stream()
+                .map(com.example.demo.auth.RefreshToken::getExpiresAt)
+                .distinct()
+                .count());
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshRequest))
+                .andExpect(status().isUnauthorized());
+
+        String rotatedRequest = objectMapper.writeValueAsString(
+                java.util.Collections.singletonMap("refreshToken", rotatedRefreshToken));
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(rotatedRequest))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutRevokesRefreshTokenFamily() throws Exception {
+        String registration = """
+                {"email":"logout-user@example.com","password":"Original-Password-123"}
+                """;
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registration))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<SimpleMailMessage> verificationMail =
+                ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(verificationMail.capture());
+        String verificationToken = verificationMail.getValue().getText()
+                .replaceAll("(?s).*token=([A-Za-z0-9_-]+).*", "$1");
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Collections.singletonMap("token", verificationToken))))
+                .andExpect(status().isOk());
+
+        String login = """
+                {"email":"logout-user@example.com","password":"Original-Password-123"}
+                """;
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(login))
+                .andExpect(status().isOk())
+                .andReturn();
+        String refreshToken = objectMapper.readTree(
+                loginResult.getResponse().getContentAsString()).get("refreshToken").asText();
+        String request = objectMapper.writeValueAsString(
+                java.util.Collections.singletonMap("refreshToken", refreshToken));
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isUnauthorized());
+    }
+
 
 }

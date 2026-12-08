@@ -14,7 +14,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/auth")
-@Tag(name = "Authentication", description = "Register, verify email, reset passwords, and obtain JWT access tokens")
+@Tag(name = "Authentication", description = "Register, verify email, recover passwords, and manage JWT sessions")
 public class AuthController {
 
     private final AuthService authService;
@@ -58,9 +58,22 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
-    @Operation(summary = "Login", description = "Authenticates verified accounts and returns a short-lived JWT bearer token.")
+    @Operation(summary = "Login", description = "Authenticates a verified account and issues an access token and refresh token.")
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
+    }
+
+    @Operation(summary = "Refresh session", description = "Rotates a single-use refresh token and returns a new access/refresh token pair.")
+    @PostMapping("/refresh")
+    public AuthResponse refresh(@Valid @RequestBody RefreshTokenRequest request) {
+        return authService.refresh(request.getRefreshToken());
+    }
+
+    @Operation(summary = "Logout", description = "Revokes the refresh-token family associated with the supplied token.")
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@Valid @RequestBody RefreshTokenRequest request) {
+        authService.logout(request.getRefreshToken());
+        return ResponseEntity.noContent().build();
     }
 }

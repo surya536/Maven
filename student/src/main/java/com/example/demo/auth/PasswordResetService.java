@@ -20,6 +20,7 @@ public class PasswordResetService {
 
     private final AppUserRepository userRepository;
     private final PasswordResetTokenRepository tokenRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordResetEmailSender emailSender;
     private final PasswordEncoder passwordEncoder;
     private final SecureRandom secureRandom = new SecureRandom();
@@ -27,10 +28,12 @@ public class PasswordResetService {
     public PasswordResetService(
             AppUserRepository userRepository,
             PasswordResetTokenRepository tokenRepository,
+            RefreshTokenRepository refreshTokenRepository,
             PasswordResetEmailSender emailSender,
             PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
         this.emailSender = emailSender;
         this.passwordEncoder = passwordEncoder;
     }
@@ -74,6 +77,8 @@ public class PasswordResetService {
         user.changePassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
         tokenRepository.deleteByUserId(user.getId());
+        // A password reset ends all refreshable sessions for this account.
+        refreshTokenRepository.revokeAllActiveForUser(user.getId());
     }
 
     private ResponseStatusException invalidToken() {
