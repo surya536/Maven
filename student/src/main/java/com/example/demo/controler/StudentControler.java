@@ -36,7 +36,7 @@ public class StudentControler {
 
     // Validate every student in the submitted list
     @PostMapping("/bulk")
-    public List<Student> addStudents(@Valid @RequestBody List<Student> students) {
+    public List<Student> addStudents(@Valid @RequestBody List<@Valid Student> students) {
         return service.saveStudents(students);
     }
 
