@@ -22,17 +22,21 @@ database password and configure a TLS-verified MySQL JDBC URL. The database host
 Required variables:
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
 - `JWT_SECRET` (Base64-encoded random key, at least 32 bytes)
+- `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`
+- `EMAIL_VERIFICATION_URL` (public HTTPS frontend verification page)
 
 Optional tuning variables include `JWT_EXPIRATION_MS`, `AUTH_RATE_LIMIT_MAX_REQUESTS`,
-`AUTH_RATE_LIMIT_WINDOW_MS`, and the Hikari pool settings.
+`AUTH_RATE_LIMIT_WINDOW_MS`, the SMTP flags, and the Hikari pool settings.
 
 ## 2. Apply database migrations first
 
 The application uses `spring.jpa.hibernate.ddl-auto=validate`. It does not create or
 modify production tables. Before deployment, apply the reviewed migrations for the
-existing `students` table, `app_users`, and `student_audit_events`. Use a separate
-migration identity for DDL and a least-privilege runtime account. See
-[Database Security](DATABASE_SECURITY.md) and [Authentication](AUTHENTICATION.md).
+existing `students` table, `app_users`, `email_verified` and
+`email_verification_tokens`, and `student_audit_events`. Use a separate migration
+identity for DDL and a least-privilege runtime account. See
+[Database Security](DATABASE_SECURITY.md) and [Authentication](AUTHENTICATION.md)
+for the email verification migration SQL and required grants.
 
 Do not start the container until migrations are complete and the runtime account has
 the required grants.
@@ -93,6 +97,7 @@ Do not delete persistent database storage during an application rollback.
 - [ ] Rotate any database credential that was ever committed to Git history.
 - [ ] Use a dedicated runtime DB account with least-privilege grants.
 - [ ] Apply and verify schema migrations before app startup.
+- [ ] Configure a verified SMTP sender and HTTPS email-verification frontend.
 - [ ] Enable HTTPS at a trusted reverse proxy and restrict direct app-port access.
 - [ ] Configure trusted proxy headers only when traffic can reach the app through that proxy.
 - [ ] Keep Actuator metrics private and configure centralized logs, metrics, and alerts.

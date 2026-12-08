@@ -3,6 +3,7 @@ package com.example.demo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -13,16 +14,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.demo.auth.AppUserRepository;
-import com.example.demo.audit.StudentAuditEvent;
+import com.example.demo.auth.EmailVerificationTokenRepository;
 import com.example.demo.audit.StudentAuditRepository;
 import com.example.demo.repository.StudentRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -43,15 +48,22 @@ class StudentApiIntegrationTest {
     private AppUserRepository userRepository;
 
     @Autowired
+    private EmailVerificationTokenRepository verificationTokenRepository;
+
+    @Autowired
     private StudentAuditRepository auditRepository;
 
     @Autowired
     private ObjectMapper objectMapper;
 
+    @MockBean
+    private JavaMailSender mailSender;
+
     @BeforeEach
     void cleanDatabase() {
         repository.deleteAll();
         auditRepository.deleteAll();
+        verificationTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
 
@@ -120,7 +132,6 @@ class StudentApiIntegrationTest {
         assertTrue(auditRepository.findAll().stream()
                 .anyMatch(event -> "DELETE".equals(event.getAction())));
     }
-
 
     @Test
     @WithMockUser(username = "standard-user@example.com", roles = "USER")
@@ -208,7 +219,7 @@ class StudentApiIntegrationTest {
     }
 
     @Test
-    void registrationHashesPasswordAndLoginReturnsUsableJwt() throws Exception {
+    void registrationRequiresSingleUseEmailVerificationBeforeLogin() throws Exception {
         String registration = """
                 {
                   "email": "student@example.com",
@@ -221,11 +232,13 @@ class StudentApiIntegrationTest {
                         .content(registration))
                 .andExpect(status().isCreated());
 
-        String storedHash = userRepository.findByEmail("student@example.com")
-                .orElseThrow()
-                .getPassword();
+        com.example.demo.auth.AppUser user = userRepository.findByEmail("student@example.com")
+                .orElseThrow();
+        String storedHash = user.getPassword();
         assertNotEquals("Strong-Test-Password-123", storedHash);
         assertTrue(storedHash.startsWith("$2"));
+        assertTrue(!user.isEmailVerified());
+        assertEquals(1, verificationTokenRepository.count());
 
         String login = """
                 {
@@ -233,6 +246,31 @@ class StudentApiIntegrationTest {
                   "password": "Strong-Test-Password-123"
                 }
                 """;
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(login))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid email or password"));
+
+        ArgumentCaptor<SimpleMailMessage> mailCaptor =
+                ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(mailCaptor.capture());
+        String emailBody = mailCaptor.getValue().getText();
+        String token = emailBody.replaceAll("(?s).*token=([A-Za-z0-9_-]+).*", "$1");
+        assertTrue(token.length() >= 40);
+        assertNotEquals(token, verificationTokenRepository.findAll().get(0).getTokenHash());
+
+        String verifyRequest = objectMapper.writeValueAsString(
+                java.util.Collections.singletonMap("token", token));
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(verifyRequest))
+                .andExpect(status().isOk());
+
+        assertTrue(userRepository.findByEmail("student@example.com")
+                .orElseThrow().isEmailVerified());
+        assertEquals(0, verificationTokenRepository.count());
 
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -244,14 +282,18 @@ class StudentApiIntegrationTest {
 
         JsonNode response = objectMapper.readTree(
                 loginResult.getResponse().getContentAsString());
-        String token = response.get("accessToken").asText();
-        assertTrue(token.length() > 20);
+        String accessToken = response.get("accessToken").asText();
+        assertTrue(accessToken.length() > 20);
 
         mockMvc.perform(get("/api/students")
-                        .header("Authorization", "Bearer " + token))
+                        .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk());
-    }
 
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(verifyRequest))
+                .andExpect(status().isBadRequest());
+    }
 
     @Test
     void invalidLoginReturnsUnauthorizedWithoutLeakingDetails() throws Exception {
@@ -287,5 +329,17 @@ class StudentApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registration))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void resendVerificationEndpointDoesNotRevealWhetherAnEmailExists() throws Exception {
+        String request = """
+                {"email":"not-registered@example.com"}
+                """;
+
+        mockMvc.perform(post("/api/auth/resend-verification")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isAccepted());
     }
 }
