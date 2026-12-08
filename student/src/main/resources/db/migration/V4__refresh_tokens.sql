@@ -13,4 +13,4 @@ CREATE TABLE refresh_tokens (
     INDEX idx_refresh_token_family (family_id),
     INDEX idx_refresh_token_user (user_id),
     INDEX idx_refresh_token_expiry (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+);
