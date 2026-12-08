@@ -17,18 +17,21 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtTokenService tokenService;
     private final EmailVerificationService emailVerificationService;
+    private final PasswordResetService passwordResetService;
 
     public AuthService(
             AppUserRepository userRepository,
             PasswordEncoder passwordEncoder,
             AuthenticationManager authenticationManager,
             JwtTokenService tokenService,
-            EmailVerificationService emailVerificationService) {
+            EmailVerificationService emailVerificationService,
+            PasswordResetService passwordResetService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.tokenService = tokenService;
         this.emailVerificationService = emailVerificationService;
+        this.passwordResetService = passwordResetService;
     }
 
     @Transactional
@@ -60,5 +63,13 @@ public class AuthService {
         userRepository.findByEmail(email)
                 .filter(user -> !user.isEmailVerified())
                 .ifPresent(emailVerificationService::createAndSend);
+    }
+
+    public void requestPasswordReset(String email) {
+        passwordResetService.requestReset(email);
+    }
+
+    public void resetPassword(String token, String newPassword) {
+        passwordResetService.resetPassword(token, newPassword);
     }
 }

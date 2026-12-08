@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.demo.auth.AppUserRepository;
 import com.example.demo.auth.EmailVerificationTokenRepository;
+import com.example.demo.auth.PasswordResetTokenRepository;
 import com.example.demo.audit.StudentAuditRepository;
 import com.example.demo.repository.StudentRepository;
 
@@ -51,6 +52,9 @@ class StudentApiIntegrationTest {
     private EmailVerificationTokenRepository verificationTokenRepository;
 
     @Autowired
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Autowired
     private StudentAuditRepository auditRepository;
 
     @Autowired
@@ -63,6 +67,7 @@ class StudentApiIntegrationTest {
     void cleanDatabase() {
         repository.deleteAll();
         auditRepository.deleteAll();
+        passwordResetTokenRepository.deleteAll();
         verificationTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
@@ -342,4 +347,101 @@ class StudentApiIntegrationTest {
                         .content(request))
                 .andExpect(status().isAccepted());
     }
+
+    @Test
+    void forgotPasswordResponseDoesNotRevealAccountExistence() throws Exception {
+        String unknownEmail = """
+                {"email":"unknown-reset@example.com"}
+                """;
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(unknownEmail))
+                .andExpect(status().isAccepted());
+
+        userRepository.save(new com.example.demo.auth.AppUser(
+                "unverified-reset@example.com", "$2a$10$abcdefghijklmnopqrstuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"));
+        String unverifiedEmail = """
+                {"email":"unverified-reset@example.com"}
+                """;
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(unverifiedEmail))
+                .andExpect(status().isAccepted());
+
+        assertEquals(0, passwordResetTokenRepository.count());
+    }
+
+    @Test
+    void verifiedUserCanResetPasswordWithSingleUseToken() throws Exception {
+        String registration = """
+                {"email":"reset-user@example.com","password":"Original-Password-123"}
+                """;
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registration))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<SimpleMailMessage> verificationMailCaptor =
+                ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(verificationMailCaptor.capture());
+        String verificationToken = verificationMailCaptor.getValue().getText()
+                .replaceAll("(?s).*token=([A-Za-z0-9_-]+).*", "$1");
+        String verifyRequest = objectMapper.writeValueAsString(
+                java.util.Collections.singletonMap("token", verificationToken));
+
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(verifyRequest))
+                .andExpect(status().isOk());
+
+        String forgotRequest = """
+                {"email":"reset-user@example.com"}
+                """;
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(forgotRequest))
+                .andExpect(status().isAccepted());
+
+        assertEquals(1, passwordResetTokenRepository.count());
+        ArgumentCaptor<SimpleMailMessage> resetMailCaptor =
+                ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender, org.mockito.Mockito.times(2)).send(resetMailCaptor.capture());
+        String resetToken = resetMailCaptor.getAllValues().get(1).getText()
+                .replaceAll("(?s).*token=([A-Za-z0-9_-]+).*", "$1");
+        assertTrue(resetToken.length() >= 40);
+        assertNotEquals(resetToken, passwordResetTokenRepository.findAll().get(0).getTokenHash());
+
+        String resetRequest = objectMapper.writeValueAsString(java.util.Map.of(
+                "token", resetToken,
+                "newPassword", "Brand-New-Password-456"));
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resetRequest))
+                .andExpect(status().isOk());
+
+        assertEquals(0, passwordResetTokenRepository.count());
+
+        String oldLogin = """
+                {"email":"reset-user@example.com","password":"Original-Password-123"}
+                """;
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(oldLogin))
+                .andExpect(status().isUnauthorized());
+
+        String newLogin = """
+                {"email":"reset-user@example.com","password":"Brand-New-Password-456"}
+                """;
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(newLogin))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resetRequest))
+                .andExpect(status().isBadRequest());
+    }
+
 }
