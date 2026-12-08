@@ -1,0 +1,133 @@
+name: Student API Production Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Semantic-version release tag, e.g. v1.2.3"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: student-production-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy approved image to production
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    env:
+      IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/maven/student-api
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      HOST_PORT: ${{ secrets.PRODUCTION_HOST_PORT }}
+      IMAGE_TAG: ${{ inputs.image_tag }}
+    steps:
+      - name: Validate deployment inputs and SSH configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "image_tag must be a semantic version such as v1.2.3"
+            exit 1
+          }
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_PATH DEPLOY_KNOWN_HOSTS; do
+            if [[ -z "${!name}" ]]; then
+              echo "Required GitHub Environment secret is missing: $name"
+              exit 1
+            fi
+          done
+          DEPLOY_SSH_PORT="${DEPLOY_SSH_PORT:-22}"
+          HOST_PORT="${HOST_PORT:-8081}"
+          [[ "$DEPLOY_SSH_PORT" =~ ^[0-9]+$ ]] || exit 1
+          [[ "$HOST_PORT" =~ ^[0-9]+$ ]] || exit 1
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+          echo "DEPLOY_SSH_PORT=$DEPLOY_SSH_PORT" >> "$GITHUB_ENV"
+          echo "HOST_PORT=$HOST_PORT" >> "$GITHUB_ENV"
+
+      - name: Log in to GitHub Container Registry for signature verification
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Verify release image signature before deployment
+        env:
+          IMAGE: ${{ env.IMAGE_NAME }}:${{ inputs.image_tag }}
+        run: |
+          cosign verify \
+            --certificate-identity-regexp '^https://github.com/surya536/Maven/.github/workflows/student-release.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$IMAGE"
+
+      - name: Load deployment SSH key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+
+      - name: Pull and deploy image with health verification and rollback
+        shell: bash
+        env:
+          IMAGE: ${{ env.IMAGE_NAME }}:${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          image_b64="$(printf '%s' "$IMAGE" | base64 -w0)"
+          path_b64="$(printf '%s' "$DEPLOY_PATH" | base64 -w0)"
+          port_b64="$(printf '%s' "$HOST_PORT" | base64 -w0)"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p "$DEPLOY_SSH_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash -s -- $image_b64 $path_b64 $port_b64" <<'REMOTE'
+          set -euo pipefail
+          image="$(printf '%s' "$1" | base64 -d)"
+          deploy_path="$(printf '%s' "$2" | base64 -d)"
+          host_port="$(printf '%s' "$3" | base64 -d)"
+          cd "$deploy_path/student"
+
+          previous_container="$(docker compose -f compose.yaml ps -q student-api || true)"
+          previous_image=""
+          if [[ -n "$previous_container" ]]; then
+            previous_image="$(docker inspect --format '{{.Config.Image}}' "$previous_container" 2>/dev/null || true)"
+          fi
+
+          export STUDENT_API_IMAGE="$image"
+          export HOST_PORT="$host_port"
+          docker compose -f compose.yaml pull student-api
+          docker compose -f compose.yaml up -d --no-build student-api
+
+          healthy=0
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error --max-time 3 "http://127.0.0.1:$host_port/actuator/health/readiness" >/dev/null; then
+              healthy=1
+              break
+            fi
+            sleep 5
+          done
+
+          if [[ "$healthy" -ne 1 ]]; then
+            echo "New release did not become healthy; attempting rollback."
+            if [[ -n "$previous_image" ]]; then
+              export STUDENT_API_IMAGE="$previous_image"
+              docker compose -f compose.yaml up -d --no-build student-api
+            else
+              docker compose -f compose.yaml stop student-api || true
+            fi
+            exit 1
+          fi
+
+          echo "Deployment healthy: $image"
+          docker compose -f compose.yaml ps student-api
+          REMOTE
