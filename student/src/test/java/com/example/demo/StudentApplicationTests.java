@@ -1,11 +1,18 @@
 package com.example.demo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
+import java.util.Set;
+
+import javax.validation.ConstraintViolation;
+import javax.validation.Validation;
+import javax.validation.Validator;
+import javax.validation.ValidatorFactory;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -90,5 +97,33 @@ class StudentApplicationTests {
         service.deleteStudent(1);
 
         verify(repository).delete(student);
+    }
+
+    @Test
+    void studentValidationRejectsBlankNameAndNonPositiveNumbers() {
+        Student invalidStudent = new Student();
+        invalidStudent.setName(" ");
+        invalidStudent.setQualification("BSc");
+        invalidStudent.setCourse("Computer Science");
+        invalidStudent.setRollno(0);
+        invalidStudent.setYear(-1);
+        invalidStudent.setHalTickatno(0);
+
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = factory.getValidator();
+            Set<ConstraintViolation<Student>> violations = validator.validate(invalidStudent);
+
+            assertFalse(violations.isEmpty());
+            assertEquals(6, violations.size());
+        }
+    }
+
+    @Test
+    void studentValidationAcceptsValidStudent() {
+        try (ValidatorFactory factory = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = factory.getValidator();
+
+            assertEquals(0, validator.validate(student).size());
+        }
     }
 }
