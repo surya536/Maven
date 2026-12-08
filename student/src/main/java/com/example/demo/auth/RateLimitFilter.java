@@ -43,7 +43,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return true;
         }
         String path = request.getServletPath();
-        return !("/api/auth/login".equals(path) || "/api/auth/register".equals(path));
+        return !("/api/auth/login".equals(path)
+                || "/api/auth/register".equals(path)
+                || "/api/auth/verify-email".equals(path)
+                || "/api/auth/resend-verification".equals(path));
     }
 
     @Override

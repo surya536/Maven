@@ -1,0 +1,27 @@
+services:
+  student-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: student-api:local
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      SERVER_PORT: "8081"
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75.0 -Djava.io.tmpdir=/tmp"
+      SPRING_PROFILES_ACTIVE: prod
+    ports:
+      # Bind only to loopback. Terminate public HTTPS at a trusted reverse proxy.
+      - "127.0.0.1:${HOST_PORT:-8081}:8081"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128

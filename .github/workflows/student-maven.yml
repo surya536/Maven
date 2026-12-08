@@ -34,3 +34,7 @@ jobs:
       - name: Run Maven verification
         working-directory: student
         run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Build production Docker image
+        working-directory: student
+        run: docker build --tag student-api:ci .

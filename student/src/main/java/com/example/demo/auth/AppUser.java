@@ -31,6 +31,9 @@ public class AppUser implements UserDetails {
     @Column(nullable = false, length = 30)
     private String role = "ROLE_USER";
 
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified = false;
+
     protected AppUser() {
     }
 
@@ -38,10 +41,16 @@ public class AppUser implements UserDetails {
         this.email = email;
         this.password = password;
         this.role = "ROLE_USER";
+        this.emailVerified = false;
     }
 
     public Long getId() { return id; }
     public String getEmail() { return email; }
+    public boolean isEmailVerified() { return emailVerified; }
+
+    public void markEmailVerified() {
+        this.emailVerified = true;
+    }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
@@ -64,5 +73,5 @@ public class AppUser implements UserDetails {
     public boolean isCredentialsNonExpired() { return true; }
 
     @Override
-    public boolean isEnabled() { return true; }
+    public boolean isEnabled() { return emailVerified; }
 }
