@@ -2,6 +2,8 @@ package com.example.demo.controler;
 
 import java.util.List;
 
+import javax.validation.Valid;
+
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,37 +28,34 @@ public class StudentControler {
         this.service = service;
     }
 
-    // Create one student
+    // Create one student after validating the request body
     @PostMapping
-    public Student addStudent(@RequestBody Student student) {
+    public Student addStudent(@Valid @RequestBody Student student) {
         return service.saveStudent(student);
     }
 
-    // Create multiple students
+    // Validate every student in the submitted list
     @PostMapping("/bulk")
-    public List<Student> addStudents(@RequestBody List<Student> students) {
+    public List<Student> addStudents(@Valid @RequestBody List<Student> students) {
         return service.saveStudents(students);
     }
 
-    // Get all students
     @GetMapping
     public List<Student> findAllStudents() {
         return service.getAllStudents();
     }
 
-    // Get one student by ID
     @GetMapping("/{id}")
     public Student findStudentById(@PathVariable Integer id) {
         return service.getStudentById(id);
     }
 
-    // Update a student
     @PutMapping("/{id}")
-    public Student updateStudent(@PathVariable Integer id, @RequestBody Student student) {
+    public Student updateStudent(@PathVariable Integer id,
+                                 @Valid @RequestBody Student student) {
         return service.updateStudent(id, student);
     }
 
-    // Delete a student
     @DeleteMapping("/{id}")
     public void deleteStudent(@PathVariable Integer id) {
         service.deleteStudent(id);
