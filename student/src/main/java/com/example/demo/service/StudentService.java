@@ -2,54 +2,61 @@ package com.example.demo.service;
 
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.example.demo.entiy.Student;
 import com.example.demo.repository.StudentRepository;
 
 @Service
 public class StudentService {
-@Autowired
-private StudentRepository repository;
 
-//save a Student
-public Student saveStudent (Student student) {
-	return repository.save(student);
-	
-}
+    private final StudentRepository repository;
 
-//save all students
-public List<Student> saveStudents(List<Student> students){
-	return repository.saveAll(students);
-}
- 
-//get all students
-public List<Student> getStudentById(int id) {
-	return repository.findAll();
-}
-	
-//get student by id
-public Student getStudentById1(int id) {
-	return repository.findById(id).orElse(null);
-}
+    public StudentService(StudentRepository repository) {
+        this.repository = repository;
+    }
 
-//update
-public Student updateStudent(Student student) {
-	Student existingstudent=repository.findById(student.getId()).orElse(null);
-	existingstudent.setName(student.getName());
-	existingstudent.setRollno(student.getRollno());
-	existingstudent.setYear(student.getYear());
-	existingstudent.setCourse(student.getCourse());
-	existingstudent.setQualification(student.getQualification());
-	existingstudent.setHalTickatno(student.getHalTickatno());
-	return existingstudent;
-}
-//delete
-public String deleteStudent (int id) {
-	repository.deleteById(id);
-	return "Student deleted";
-}
-	
-}
+    // Save one student
+    public Student saveStudent(Student student) {
+        return repository.save(student);
+    }
 
+    // Save multiple students
+    public List<Student> saveStudents(List<Student> students) {
+        return repository.saveAll(students);
+    }
+
+    // Get all students
+    public List<Student> getAllStudents() {
+        return repository.findAll();
+    }
+
+    // Get one student by ID
+    public Student getStudentById(Integer id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Student not found with id: " + id));
+    }
+
+    // Update an existing student
+    public Student updateStudent(Integer id, Student student) {
+        Student existingStudent = getStudentById(id);
+
+        existingStudent.setName(student.getName());
+        existingStudent.setRollno(student.getRollno());
+        existingStudent.setYear(student.getYear());
+        existingStudent.setCourse(student.getCourse());
+        existingStudent.setQualification(student.getQualification());
+        existingStudent.setHalTickatno(student.getHalTickatno());
+
+        return repository.save(existingStudent);
+    }
+
+    // Delete a student
+    public void deleteStudent(Integer id) {
+        Student existingStudent = getStudentById(id);
+        repository.delete(existingStudent);
+    }
+}
