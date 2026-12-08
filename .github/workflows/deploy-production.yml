@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "Immutable release tag, e.g. v1.2.3"
+        description: "Semantic-version release tag, e.g. v1.2.3"
         required: true
         type: string
 
@@ -71,61 +71,7 @@ jobs:
           IMAGE: ${{ env.IMAGE_NAME }}:${{ inputs.image_tag }}
         run: |
           cosign verify \
-            --certificate-identity-regexp '^https://github.com/surya536/Maven/.github/workflows/student-release.yml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+
-        with:
-          ssh-private-key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
-
-      - name: Pull and deploy image with health verification and rollback
-        shell: bash
-        env:
-          IMAGE: ${{ env.IMAGE_NAME }}:${{ inputs.image_tag }}
-        run: |
-          set -euo pipefail
-          image_b64="$(printf '%s' "$IMAGE" | base64 -w0)"
-          path_b64="$(printf '%s' "$DEPLOY_PATH" | base64 -w0)"
-          port_b64="$(printf '%s' "$HOST_PORT" | base64 -w0)"
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p "$DEPLOY_SSH_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "bash -s -- $image_b64 $path_b64 $port_b64" <<'REMOTE'
-          set -euo pipefail
-          image="$(printf '%s' "$1" | base64 -d)"
-          deploy_path="$(printf '%s' "$2" | base64 -d)"
-          host_port="$(printf '%s' "$3" | base64 -d)"
-          cd "$deploy_path"
-
-          previous_container="$(docker compose -f compose.yaml ps -q student-api || true)"
-          previous_image=""
-          if [[ -n "$previous_container" ]]; then
-            previous_image="$(docker inspect --format '{{.Config.Image}}' "$previous_container" 2>/dev/null || true)"
-          fi
-
-          export STUDENT_API_IMAGE="$image"
-          docker compose -f compose.yaml pull student-api
-          docker compose -f compose.yaml up -d --no-build student-api
-
-          healthy=0
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent --show-error --max-time 3 "http://127.0.0.1:$host_port/actuator/health/readiness" >/dev/null; then
-              healthy=1
-              break
-            fi
-            sleep 5
-          done
-
-          if [[ "$healthy" -ne 1 ]]; then
-            echo "New release did not become healthy; attempting rollback."
-            if [[ -n "$previous_image" ]]; then
-              export STUDENT_API_IMAGE="$previous_image"
-              docker compose -f compose.yaml up -d --no-build student-api
-            else
-              docker compose -f compose.yaml stop student-api || true
-            fi
-            exit 1
-          fi
-
-          echo "Deployment healthy: $image"
-          docker compose -f compose.yaml ps student-api
-          REMOTE
- \
+            --certificate-identity-regexp '^https://github.com/surya536/Maven/.github/workflows/student-release.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "$IMAGE"
 
