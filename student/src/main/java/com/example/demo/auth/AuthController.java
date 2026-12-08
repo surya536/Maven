@@ -14,7 +14,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/auth")
-@Tag(name = "Authentication", description = "Register an account and obtain a JWT access token")
+@Tag(name = "Authentication", description = "Register, verify an email address, and obtain a JWT access token")
 public class AuthController {
 
     private final AuthService authService;
@@ -23,14 +23,28 @@ public class AuthController {
         this.authService = authService;
     }
 
-    @Operation(summary = "Register a user", description = "Creates a standard user account. Passwords are stored as BCrypt hashes.")
+    @Operation(summary = "Register a user", description = "Creates a standard unverified account and sends an email verification link.")
     @PostMapping("/register")
     public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest request) {
         authService.register(request);
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
-    @Operation(summary = "Login", description = "Authenticates credentials and returns a short-lived JWT bearer token.")
+    @Operation(summary = "Verify email", description = "Consumes a single-use email verification token.")
+    @PostMapping("/verify-email")
+    public ResponseEntity<Void> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        authService.verifyEmail(request.getToken());
+        return ResponseEntity.ok().build();
+    }
+
+    @Operation(summary = "Resend verification email", description = "Resends a verification link when the account exists and is not yet verified.")
+    @PostMapping("/resend-verification")
+    public ResponseEntity<Void> resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
+        authService.resendVerification(request.getEmail());
+        return ResponseEntity.accepted().build();
+    }
+
+    @Operation(summary = "Login", description = "Authenticates verified accounts and returns a short-lived JWT bearer token.")
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
