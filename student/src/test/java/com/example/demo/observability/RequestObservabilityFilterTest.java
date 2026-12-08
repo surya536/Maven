@@ -42,7 +42,7 @@ class RequestObservabilityFilterTest {
 
     @Test
     void replacesUnsafeRequestIdWithGeneratedValue() throws Exception {
-        RequestObservabilityFilter filter = new RequestObservabilityFilter();
+        RequestObservabilityFilter filter = new RequestObservabilityFilter(new SimpleMeterRegistry());
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/students");
         request.addHeader("X-Request-ID", "bad request\r\nforged");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -69,7 +69,7 @@ class RequestObservabilityFilterTest {
             request.addHeader("X-Request-ID", "trace-safe-123");
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            new RequestObservabilityFilter().doFilter(request, response, new MockFilterChain());
+            new RequestObservabilityFilter(new SimpleMeterRegistry()).doFilter(request, response, new MockFilterChain());
 
             List<ILoggingEvent> events = appender.list;
             assertEquals(1, events.size());
@@ -117,7 +117,7 @@ class RequestObservabilityFilterTest {
         request.addHeader("X-Request-ID", "inner-request");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new RequestObservabilityFilter().doFilter(request, response, new MockFilterChain());
+        new RequestObservabilityFilter(new SimpleMeterRegistry()).doFilter(request, response, new MockFilterChain());
 
         assertEquals("outer-request", MDC.get("requestId"));
     }
