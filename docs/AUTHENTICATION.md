@@ -9,8 +9,8 @@
 - BCrypt password hashing
 - Stateless JWT bearer authentication for protected endpoints
 - Role-based authorization: `ROLE_USER` can read student records; `ROLE_ADMIN` can create, update, and delete
-- One-hour token lifetime by default
-- Per-client rate limiting for login, registration, verification, and resend endpoints
+- Short-lived access JWTs (one hour by default) plus opaque rotating refresh tokens (30-day absolute session lifetime by default)
+- Per-client rate limiting for login, registration, verification, password recovery, refresh, and logout endpoints
 - Every self-registered account receives `ROLE_USER`; clients cannot assign roles
 - Swagger UI advertises the HTTP Bearer JWT scheme
 
@@ -183,25 +183,51 @@ Actuator metrics are process-local. Configure a secure metrics backend and alert
 - Both endpoints are covered by the authentication rate limiter. The in-memory limiter is per instance; use gateway/shared-store limits for multi-instance production.
 - Configure `PASSWORD_RESET_URL` to a public HTTPS frontend page. The frontend must read the token, POST it to the reset endpoint, and remove the token from the browser URL/history immediately. Avoid third-party scripts on this page and set a strict Referrer-Policy such as `no-referrer`.
 
-The current access JWTs are stateless and remain valid until their configured expiry even after a password reset. Keep the JWT lifetime short; token-version or session-revocation support is a separate enhancement.
+Access JWTs are stateless and remain valid until their configured expiry after a password reset. All refresh-token sessions are revoked when a password reset succeeds. Keep access JWT lifetimes short.
 
 ### Password reset database migration
 
 Apply `docs/migrations/password-reset-mysql8.sql` after the email-verification migration and before deploying this version. The runtime database account requires SELECT, INSERT, and DELETE on `password_reset_tokens`, plus UPDATE on `app_users`. Use a separate migration identity for DDL.
 
+## Refresh tokens and session rotation
 
-## Forgot password and reset password
+- Login now returns an access JWT plus an opaque refresh token. The access token is short-lived (one hour by default); the refresh token has a 30-day absolute session lifetime by default.
+- `POST /api/auth/refresh` accepts `{"refreshToken":"..."}` and returns a new access/refresh pair. Each refresh token is single-use. Rotation preserves the original session expiry rather than extending it indefinitely.
+- `POST /api/auth/logout` accepts the refresh token and revokes every active token in that token family. It returns `204 No Content`; repeated or unknown logout requests do not disclose token status.
+- Refresh tokens contain 256 bits of cryptographically secure randomness. Only SHA-256 hashes are stored in MySQL; raw refresh tokens are returned only at login/refresh and are never logged.
+- Reuse of a previously rotated token is treated as potential token theft: all active refresh tokens in that family are revoked. Clients must authenticate again.
+- Refresh requests lock the presented token row while rotating it to prevent two concurrent requests from successfully consuming the same token.
+- Password reset revokes all active refresh-token sessions for the account. Existing stateless access JWTs remain usable only until their normal expiry.
+- Rate limiting covers login, registration, email verification, password recovery, refresh, and logout. The in-memory limiter is per instance; multi-instance production deployments also need gateway/shared-store enforcement.
 
-- `POST /api/auth/forgot-password` accepts `{"email":"user@example.com"}` and always returns `202 Accepted`. A reset email is sent only when the address belongs to an existing, email-verified account. The response does not disclose whether an account exists.
-- `POST /api/auth/reset-password` accepts `{"token":"...","newPassword":"A-New-Password-123"}`. The new password must contain 12–72 characters.
-- Reset links expire after one hour and can be used only once. Requesting another reset invalidates the previous outstanding reset link for that account.
-- Tokens use 256 bits of cryptographically secure randomness. Only the SHA-256 token hash is stored; the raw token is sent by email and is not returned by the API or written to application logs.
-- The new password is stored using BCrypt. All outstanding reset tokens for the account are deleted after a successful reset.
-- Both endpoints are covered by the authentication rate limiter. The in-memory limiter is per instance; use gateway/shared-store limits for multi-instance production.
-- Configure `PASSWORD_RESET_URL` to a public HTTPS frontend page. The frontend must read the token, POST it to the reset endpoint, and remove the token from the browser URL/history immediately. Avoid third-party scripts on this page and set a strict Referrer-Policy such as `no-referrer`.
+### Refresh token API examples
 
-The current access JWTs are stateless and remain valid until their configured expiry even after a password reset. Keep the JWT lifetime short; token-version or session-revocation support is a separate enhancement.
+Login response (sensitive values abbreviated):
 
-### Password reset database migration
+```json
+{
+  "accessToken": "<short-lived-jwt>",
+  "tokenType": "Bearer",
+  "expiresIn": 3600,
+  "refreshToken": "<opaque-one-time-refresh-token>",
+  "refreshExpiresIn": 2592000
+}
+```
 
-Apply `docs/migrations/password-reset-mysql8.sql` after the email-verification migration and before deploying this version. The runtime database account requires SELECT, INSERT, and DELETE on `password_reset_tokens`, plus UPDATE on `app_users`. Use a separate migration identity for DDL.
+Refresh request:
+
+```json
+{"refreshToken":"<current-refresh-token>"}
+```
+
+Logout request:
+
+```json
+{"refreshToken":"<current-refresh-token>"}
+```
+
+Store refresh tokens in a secure, platform-protected store. For browser clients, prefer a Secure, HttpOnly, SameSite cookie managed by a backend-for-frontend; do not place refresh tokens in localStorage or expose them to third-party JavaScript. Always use HTTPS and avoid logging request bodies.
+
+### Refresh token database migration
+
+Apply `docs/migrations/refresh-tokens-mysql8.sql` after the email-verification and password-reset migrations and before deploying this version. The runtime database account requires SELECT, INSERT, and UPDATE on `refresh_tokens`. Use a separate migration identity for DDL. Retain revoked token hashes until the associated session family expires so reuse detection remains possible; schedule cleanup of expired families after the security-retention window.
