@@ -24,7 +24,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: student-api:local
+    image: ${STUDENT_API_IMAGE:-student-api:local}
     restart: unless-stopped
     init: true
     env_file:
