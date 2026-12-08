@@ -39,7 +39,7 @@ class FlywayMigrationIntegrationTest {
 
         Integer emailVerifiedColumnCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS "
-                        + "WHERE TABLE_NAME = 'APP_USERS' AND COLUMN_NAME = 'EMAIL_VERIFIED'",
+                        + "WHERE TABLE_NAME = 'app_users' AND COLUMN_NAME = 'email_verified'",
                 Integer.class);
         assertThat(emailVerifiedColumnCount).isEqualTo(1);
     }
@@ -48,7 +48,7 @@ class FlywayMigrationIntegrationTest {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = ?",
                 Integer.class,
-                tableName.toUpperCase());
+                tableName.toLowerCase());
         assertThat(count).as("table %s should be created by Flyway", tableName).isEqualTo(1);
     }
 }
