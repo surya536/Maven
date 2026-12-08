@@ -23,7 +23,7 @@ Required variables:
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
 - `JWT_SECRET` (Base64-encoded random key, at least 32 bytes)
 - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`
-- `EMAIL_VERIFICATION_URL` (public HTTPS frontend verification page)\n- `PASSWORD_RESET_URL` (public HTTPS frontend password reset page)
+- `EMAIL_VERIFICATION_URL` (public HTTPS frontend verification page)\n- `PASSWORD_RESET_URL` (public HTTPS frontend password reset page)\n- `PASSWORD_RESET_URL` (public HTTPS frontend password reset page)
 
 Optional tuning variables include `JWT_EXPIRATION_MS`, `AUTH_RATE_LIMIT_MAX_REQUESTS`,
 `AUTH_RATE_LIMIT_WINDOW_MS`, the SMTP flags, and the Hikari pool settings.
