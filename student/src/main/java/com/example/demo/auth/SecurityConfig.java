@@ -85,17 +85,16 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             DaoAuthenticationProvider authenticationProvider) throws Exception {
-        http
-            .csrf().disable()
-            .cors().and()
-            .headers()
-                .frameOptions().deny()
-                .and()
+        http.headers()
                 .addHeaderWriter(new StaticHeadersWriter(
                         "Referrer-Policy", "strict-origin-when-cross-origin"))
                 .addHeaderWriter(new StaticHeadersWriter(
-                        "Permissions-Policy", "camera=(), microphone=(), geolocation=()"))
-            .and()
+                        "Permissions-Policy", "camera=(), microphone=(), geolocation=()"));
+        http.headers().frameOptions().deny();
+
+        http
+            .csrf().disable()
+            .cors().and()
             .sessionManagement()
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             .and()
