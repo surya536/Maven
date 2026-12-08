@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
@@ -40,7 +41,8 @@ public class RefreshTokenService {
     @Transactional
     public AuthResponse issue(AppUser user) {
         String familyId = UUID.randomUUID().toString();
-        return createToken(user, familyId);
+        Instant expiresAt = Instant.now().plusMillis(refreshExpirationMillis);
+        return createToken(user, familyId, expiresAt);
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -55,7 +57,8 @@ public class RefreshTokenService {
             throw invalidToken();
         }
 
-        if (!current.getExpiresAt().isAfter(Instant.now())) {
+        Instant now = Instant.now();
+        if (!current.getExpiresAt().isAfter(now)) {
             tokenRepository.revokeActiveFamily(current.getFamilyId());
             throw invalidToken();
         }
@@ -69,15 +72,17 @@ public class RefreshTokenService {
 
         String replacementRawToken = generateRawToken();
         String replacementHash = sha256(replacementRawToken);
-        current.revoke(Instant.now(), replacementHash);
+        current.revoke(now, replacementHash);
         tokenRepository.save(current);
+
+        // Keep the original session's absolute expiry; rotation must not extend it forever.
         tokenRepository.save(new RefreshToken(
-                user.getId(), current.getFamilyId(), replacementHash,
-                Instant.now().plusMillis(refreshExpirationMillis)));
+                user.getId(), current.getFamilyId(), replacementHash, current.getExpiresAt()));
 
         String accessToken = jwtTokenService.generateToken(user);
+        long refreshExpiresIn = Math.max(0, Duration.between(now, current.getExpiresAt()).getSeconds());
         return new AuthResponse(accessToken, jwtTokenService.getExpirationMillis() / 1000,
-                replacementRawToken, refreshExpirationMillis / 1000);
+                replacementRawToken, refreshExpiresIn);
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -88,14 +93,14 @@ public class RefreshTokenService {
         });
     }
 
-    private AuthResponse createToken(AppUser user, String familyId) {
+    private AuthResponse createToken(AppUser user, String familyId, Instant expiresAt) {
         String rawToken = generateRawToken();
         tokenRepository.save(new RefreshToken(
-                user.getId(), familyId, sha256(rawToken),
-                Instant.now().plusMillis(refreshExpirationMillis)));
+                user.getId(), familyId, sha256(rawToken), expiresAt));
         String accessToken = jwtTokenService.generateToken(user);
+        long refreshExpiresIn = Math.max(0, Duration.between(Instant.now(), expiresAt).getSeconds());
         return new AuthResponse(accessToken, jwtTokenService.getExpirationMillis() / 1000,
-                rawToken, refreshExpirationMillis / 1000);
+                rawToken, refreshExpiresIn);
     }
 
     private String generateRawToken() {
