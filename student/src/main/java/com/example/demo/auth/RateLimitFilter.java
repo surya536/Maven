@@ -80,7 +80,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (requestCount > maxRequests) {
             meterRegistry.counter("app.auth.rate_limit.rejections",
                     "endpoint", request.getServletPath()).increment();
-            response.setStatus(HttpServletResponse.SC_TOO_MANY_REQUESTS);
+            response.setStatus(429);
             response.setHeader("Retry-After", String.valueOf(Math.max(1, (windowMs + 999) / 1000)));
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.getWriter().write(
