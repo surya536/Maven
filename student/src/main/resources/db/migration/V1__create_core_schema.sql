@@ -9,7 +9,7 @@ CREATE TABLE student (
     `year` INT NOT NULL,
     hall_ticket_no BIGINT NOT NULL,
     PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+);
 
 CREATE TABLE app_users (
     id BIGINT NOT NULL AUTO_INCREMENT,
@@ -18,7 +18,7 @@ CREATE TABLE app_users (
     role VARCHAR(30) NOT NULL DEFAULT 'ROLE_USER',
     PRIMARY KEY (id),
     CONSTRAINT uk_app_users_email UNIQUE (email)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+);
 
 CREATE TABLE student_audit_events (
     id BIGINT NOT NULL AUTO_INCREMENT,
@@ -30,4 +30,4 @@ CREATE TABLE student_audit_events (
     PRIMARY KEY (id),
     INDEX idx_student_audit_resource (resource_type, resource_id),
     INDEX idx_student_audit_occurred (occurred_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+);
