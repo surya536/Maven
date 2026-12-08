@@ -86,6 +86,30 @@ class RequestObservabilityFilterTest {
         }
     }
 
+
+    @Test
+    void recordsLowCardinalityRequestCountAndLatencyMetrics() throws Exception {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/students/123");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        response.setStatus(503);
+
+        new RequestObservabilityFilter(registry).doFilter(
+                request, response, new MockFilterChain());
+
+        assertEquals(1.0, registry.get("app.http.requests")
+                .tag("method", "GET")
+                .tag("status", "503")
+                .tag("outcome", "server_error")
+                .counter().count());
+        assertEquals(1L, registry.get("app.http.request.duration")
+                .tag("method", "GET")
+                .tag("outcome", "server_error")
+                .timer().count());
+        assertTrue(registry.getMeters().stream()
+                .noneMatch(meter -> meter.getId().getTag("uri") != null));
+    }
+
     @Test
     void restoresPreviousMdcValueAfterRequest() throws Exception {
         MDC.put("requestId", "outer-request");
