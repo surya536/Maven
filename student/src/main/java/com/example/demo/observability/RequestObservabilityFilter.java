@@ -37,6 +37,7 @@ public class RequestObservabilityFilter extends OncePerRequestFilter {
 
         String requestId = resolveRequestId(request.getHeader(REQUEST_ID_HEADER));
         long startedAt = System.nanoTime();
+        String previousRequestId = MDC.get("requestId");
         MDC.put("requestId", requestId);
         response.setHeader(REQUEST_ID_HEADER, requestId);
 
@@ -56,7 +57,11 @@ public class RequestObservabilityFilter extends OncePerRequestFilter {
                 log.info("http_request method={} path={} status={} durationMs={}",
                         request.getMethod(), request.getRequestURI(), status, durationMs);
             }
-            MDC.remove("requestId");
+            if (previousRequestId == null) {
+                MDC.remove("requestId");
+            } else {
+                MDC.put("requestId", previousRequestId);
+            }
         }
     }
 
