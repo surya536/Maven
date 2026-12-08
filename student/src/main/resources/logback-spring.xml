@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <springProperty scope="context" name="serviceName"
+                    source="spring.application.name" defaultValue="student-api"/>
+    <springProperty scope="context" name="activeProfile"
+                    source="spring.profiles.active" defaultValue="default"/>
+
+    <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
+            <providers>
+                <timestamp>
+                    <timeZone>UTC</timeZone>
+                </timestamp>
+                <logLevel/>
+                <loggerName/>
+                <threadName/>
+                <message/>
+                <mdc>
+                    <includeMdcKeyName>requestId</includeMdcKeyName>
+                </mdc>
+                <pattern>
+                    <pattern>
+                        {
+                          "service": "${serviceName}",
+                          "environment": "${activeProfile}"
+                        }
+                    </pattern>
+                </pattern>
+                <stackTrace/>
+            </providers>
+        </encoder>
+    </appender>
+
+    <logger name="com.example.demo" level="${APP_LOG_LEVEL:-INFO}"/>
+    <logger name="org.springframework" level="${FRAMEWORK_LOG_LEVEL:-WARN}"/>
+    <logger name="org.hibernate.SQL" level="OFF"/>
+    <logger name="org.hibernate.type.descriptor.sql" level="OFF"/>
+    <logger name="org.flywaydb" level="INFO"/>
+
+    <root level="WARN">
+        <appender-ref ref="CONSOLE_JSON"/>
+    </root>
+</configuration>

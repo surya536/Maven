@@ -97,7 +97,38 @@ Use these endpoints in your orchestrator or reverse proxy health checks. Metrics
 `/actuator/metrics` require an ADMIN bearer token; aggregate metrics centrally for
 multi-instance deployments.
 
-## 6. Update and rollback
+## 6. Structured logs and central collection
+
+The application writes one structured JSON event per line to stdout using Logback.
+Events include a UTC timestamp, severity, logger, thread, message, service name,
+active profile, and the validated `requestId` MDC field when a request is active.
+Request-completion events include method, path (never the query string), HTTP status,
+and duration in milliseconds.
+
+The request filter never logs request bodies, query parameters, Authorization
+headers, JWTs, refresh tokens, passwords, email verification tokens, or reset tokens.
+Keep this allowlist approach when adding new log statements: do not log DTOs, headers,
+credentials, token values, SQL bind parameters, or raw exception messages from
+untrusted input. Exception stack traces may be emitted for server-side failures, so
+review exception messages before adding them to logs.
+
+The container should ship stdout/stderr through its platform log driver or a trusted
+collector (for example, Fluent Bit or the cloud provider's native agent) to a
+centralized, access-controlled log platform. Configure retention, encryption in
+transit/at rest, restricted access, alerting, and cost controls there. Avoid writing
+application log files inside the read-only container filesystem.
+
+Tune application verbosity with `APP_LOG_LEVEL` (default `INFO`) and framework
+verbosity with `FRAMEWORK_LOG_LEVEL` (default `WARN`). Keep production at INFO or
+WARN unless a time-limited diagnostic change is approved. Do not enable DEBUG logging
+for authentication, HTTP headers, SQL bind values, or mail clients in production.
+
+Use `X-Request-ID` from the API response to correlate an individual request across
+the API and downstream services. Only safe 1–64 character IDs are accepted from
+callers; invalid values are replaced with a generated UUID. Preserve this field in
+the collector's parsed JSON event and propagate it to trusted downstream services.
+
+## 7. Update and rollback
 
 Build a new immutable image for each reviewed release, deploy it to a staging
 environment, run smoke tests, then promote the exact image digest to production.
@@ -112,7 +143,7 @@ docker compose logs --tail=100 -f student-api
 
 Do not delete persistent database storage during an application rollback.
 
-## 7. Production checklist
+## 8. Production checklist
 
 - [ ] Replace all example secrets and keep `.env` out of source control.
 - [ ] Rotate any database credential that was ever committed to Git history.
@@ -125,7 +156,8 @@ Do not delete persistent database storage during an application rollback.
 - [ ] Set exact HTTPS frontend origins in `CORS_ALLOWED_ORIGINS`; verify preflight requests from each frontend.
 - [ ] Enable HTTPS at a trusted reverse proxy and restrict direct app-port access.
 - [ ] Configure trusted proxy headers only when traffic can reach the app through that proxy.
-- [ ] Keep Actuator metrics private and configure centralized logs, metrics, and alerts.
+- [ ] Keep Actuator metrics private and configure centralized JSON log collection, metrics, and alerts.
+- [ ] Set production log levels to INFO/WARN and verify that tokens, credentials, request bodies, and query strings are not logged.
 - [ ] Back up the database and test restoration and rollback procedures.
 - [ ] Pin and scan production images; rebuild regularly for base-image security updates.
 - [ ] Configure external secret management, certificate renewal, and incident response.
