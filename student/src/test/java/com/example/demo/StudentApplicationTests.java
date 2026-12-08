@@ -1,13 +1,94 @@
 package com.example.demo;
 
-import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-@SpringBootTest
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.example.demo.entiy.Student;
+import com.example.demo.repository.StudentRepository;
+import com.example.demo.service.StudentService;
+
+@ExtendWith(MockitoExtension.class)
 class StudentApplicationTests {
 
-	@Test
-	void contextLoads() {
-	}
+    @Mock
+    private StudentRepository repository;
 
+    @InjectMocks
+    private StudentService service;
+
+    private Student student;
+
+    @BeforeEach
+    void setUp() {
+        student = new Student();
+        student.setId(1);
+        student.setName("Test Student");
+        student.setRollno(101);
+        student.setQualification("BSc");
+        student.setCourse("Computer Science");
+        student.setYear(3);
+        student.setHalTickatno(1001);
+    }
+
+    @Test
+    void getStudentByIdReturnsRequestedStudent() {
+        when(repository.findById(1)).thenReturn(Optional.of(student));
+
+        Student result = service.getStudentById(1);
+
+        assertEquals(1, result.getId());
+        assertEquals("Test Student", result.getName());
+    }
+
+    @Test
+    void getStudentByIdThrowsNotFoundWhenStudentDoesNotExist() {
+        when(repository.findById(99)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.getStudentById(99));
+
+        assertEquals(404, exception.getStatus().value());
+    }
+
+    @Test
+    void updateStudentPersistsUpdatedStudent() {
+        when(repository.findById(1)).thenReturn(Optional.of(student));
+        when(repository.save(student)).thenReturn(student);
+
+        Student changes = new Student();
+        changes.setName("Updated Student");
+        changes.setRollno(202);
+        changes.setYear(2);
+        changes.setCourse("Information Technology");
+        changes.setQualification("MSc");
+        changes.setHalTickatno(2002);
+
+        Student result = service.updateStudent(1, changes);
+
+        assertEquals("Updated Student", result.getName());
+        assertEquals(202, result.getRollno());
+        verify(repository).save(student);
+    }
+
+    @Test
+    void deleteStudentDeletesExistingStudent() {
+        when(repository.findById(1)).thenReturn(Optional.of(student));
+
+        service.deleteStudent(1);
+
+        verify(repository).delete(student);
+    }
 }
