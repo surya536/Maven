@@ -94,8 +94,16 @@ restrictive Permissions-Policy headers. Keep HTTPS termination at the trusted pr
   indicators configured by Spring Boot.
 
 Use these endpoints in your orchestrator or reverse proxy health checks. Metrics at
-`/actuator/metrics` require an ADMIN bearer token; aggregate metrics centrally for
-multi-instance deployments.
+`/actuator/metrics` and `/actuator/prometheus` require an ADMIN bearer token; never
+expose either endpoint publicly. The Prometheus registry exports application request
+counts, request-duration histograms, authentication rate-limit rejections, and
+standard JVM/Spring metrics. See [Monitoring and Alerting](monitoring/ALERT_RUNBOOK.md)
+for the scrape configuration, alert rules, and incident runbook.
+
+Prometheus scraping requires a dedicated service-account JWT with ADMIN access. JWTs
+expire, so a secret manager or sidecar must rotate the credentials file used by
+Prometheus before expiry. Do not commit the token or deploy a static, expiring token.
+For multi-instance deployments, scrape every instance and aggregate metrics centrally.
 
 ## 6. Structured logs and central collection
 
