@@ -400,6 +400,17 @@ class StudentApiIntegrationTest {
                         .content(verifyRequest))
                 .andExpect(status().isOk());
 
+        String initialLogin = """
+                {"email":"reset-user@example.com","password":"Original-Password-123"}
+                """;
+        MvcResult initialLoginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(initialLogin))
+                .andExpect(status().isOk())
+                .andReturn();
+        String sessionRefreshToken = objectMapper.readTree(
+                initialLoginResult.getResponse().getContentAsString()).get("refreshToken").asText();
+
         String forgotRequest = """
                 {"email":"reset-user@example.com"}
                 """;
@@ -426,6 +437,13 @@ class StudentApiIntegrationTest {
                 .andExpect(status().isOk());
 
         assertEquals(0, passwordResetTokenRepository.count());
+
+        String oldSessionRefreshRequest = objectMapper.writeValueAsString(
+                java.util.Collections.singletonMap("refreshToken", sessionRefreshToken));
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(oldSessionRefreshRequest))
+                .andExpect(status().isUnauthorized());
 
         String oldLogin = """
                 {"email":"reset-user@example.com","password":"Original-Password-123"}
@@ -497,6 +515,8 @@ class StudentApiIntegrationTest {
                 refreshResult.getResponse().getContentAsString()).get("refreshToken").asText();
         assertNotEquals(originalRefreshToken, rotatedRefreshToken);
         assertEquals(2, refreshTokenRepository.count());
+        assertEquals(refreshTokenRepository.findAll().get(0).getExpiresAt(),
+                refreshTokenRepository.findAll().get(1).getExpiresAt());
 
         mockMvc.perform(post("/api/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
