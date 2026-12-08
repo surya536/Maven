@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -15,7 +16,8 @@ class RateLimitFilterTest {
 
     @Test
     void limitsLoginRequestsFromSameClientAddress() throws Exception {
-        RateLimitFilter filter = new RateLimitFilter(2, 60_000);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        RateLimitFilter filter = new RateLimitFilter(2, 60_000, registry);
         for (int i = 0; i < 2; i++) {
             MockHttpServletRequest request = loginRequest();
             MockHttpServletResponse response = new MockHttpServletResponse();
@@ -34,11 +36,14 @@ class RateLimitFilterTest {
         assertTrue(retryAfter >= 1 && retryAfter <= 60);
         assertTrue(blockedResponse.getContentAsString().contains("Too many authentication requests"));
         verify(blockedChain, never()).doFilter(blockedRequest, blockedResponse);
+        assertEquals(1.0, registry.get("app.auth.rate_limit.rejections")
+                .tag("endpoint", "/api/auth/login")
+                .counter().count());
     }
 
     @Test
     void doesNotLimitStudentReadRequests() throws Exception {
-        RateLimitFilter filter = new RateLimitFilter(1, 60_000);
+        RateLimitFilter filter = new RateLimitFilter(1, 60_000, new SimpleMeterRegistry());
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/students");
         request.setServletPath("/api/students");
         MockHttpServletResponse response = new MockHttpServletResponse();

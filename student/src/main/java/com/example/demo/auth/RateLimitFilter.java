@@ -9,6 +9,7 @@ import javax.servlet.ServletException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -24,17 +25,20 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private final int maxRequests;
     private final long windowMs;
+    private final MeterRegistry meterRegistry;
     private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
     private final AtomicInteger cleanupCounter = new AtomicInteger();
 
     public RateLimitFilter(
             @Value("${app.rate-limit.auth.max-requests:10}") int maxRequests,
-            @Value("${app.rate-limit.auth.window-ms:60000}") long windowMs) {
+            @Value("${app.rate-limit.auth.window-ms:60000}") long windowMs,
+            MeterRegistry meterRegistry) {
         if (maxRequests < 1 || windowMs < 1) {
             throw new IllegalArgumentException("Rate limit settings must be positive");
         }
         this.maxRequests = maxRequests;
         this.windowMs = windowMs;
+        this.meterRegistry = meterRegistry;
     }
 
     @Override
@@ -72,6 +76,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (requestCount > maxRequests) {
             long retryAfterSeconds = Math.max(1,
                     (window.startedAt + windowMs - now + 999) / 1000);
+            meterRegistry.counter("app.auth.rate_limit.rejections",
+                    "endpoint", request.getServletPath()).increment();
             response.setStatus(429);
             response.setHeader("Retry-After", String.valueOf(retryAfterSeconds));
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);

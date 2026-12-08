@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.util.List;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -28,7 +30,7 @@ class RequestObservabilityFilterTest {
 
     @Test
     void preservesSafeRequestIdAndReturnsItToCaller() throws Exception {
-        RequestObservabilityFilter filter = new RequestObservabilityFilter();
+        RequestObservabilityFilter filter = new RequestObservabilityFilter(new SimpleMeterRegistry());
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/students");
         request.addHeader("X-Request-ID", "frontend-request_123");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -40,7 +42,7 @@ class RequestObservabilityFilterTest {
 
     @Test
     void replacesUnsafeRequestIdWithGeneratedValue() throws Exception {
-        RequestObservabilityFilter filter = new RequestObservabilityFilter();
+        RequestObservabilityFilter filter = new RequestObservabilityFilter(new SimpleMeterRegistry());
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/students");
         request.addHeader("X-Request-ID", "bad request\r\nforged");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -55,6 +57,7 @@ class RequestObservabilityFilterTest {
 
     @Test
     void requestLogContainsCorrelationIdButNeverQueryOrAuthorizationSecrets() throws Exception {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
         Logger logger = (Logger) LoggerFactory.getLogger(RequestObservabilityFilter.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
@@ -66,7 +69,7 @@ class RequestObservabilityFilterTest {
             request.addHeader("X-Request-ID", "trace-safe-123");
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            new RequestObservabilityFilter().doFilter(request, response, new MockFilterChain());
+            new RequestObservabilityFilter(new SimpleMeterRegistry()).doFilter(request, response, new MockFilterChain());
 
             List<ILoggingEvent> events = appender.list;
             assertEquals(1, events.size());
@@ -83,6 +86,30 @@ class RequestObservabilityFilterTest {
         }
     }
 
+
+    @Test
+    void recordsLowCardinalityRequestCountAndLatencyMetrics() throws Exception {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/students/123");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        response.setStatus(503);
+
+        new RequestObservabilityFilter(registry).doFilter(
+                request, response, new MockFilterChain());
+
+        assertEquals(1.0, registry.get("app.http.requests")
+                .tag("method", "GET")
+                .tag("status", "503")
+                .tag("outcome", "server_error")
+                .counter().count());
+        assertEquals(1L, registry.get("app.http.request.duration")
+                .tag("method", "GET")
+                .tag("outcome", "server_error")
+                .timer().count());
+        assertTrue(registry.getMeters().stream()
+                .noneMatch(meter -> meter.getId().getTag("uri") != null));
+    }
+
     @Test
     void restoresPreviousMdcValueAfterRequest() throws Exception {
         MDC.put("requestId", "outer-request");
@@ -90,7 +117,7 @@ class RequestObservabilityFilterTest {
         request.addHeader("X-Request-ID", "inner-request");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new RequestObservabilityFilter().doFilter(request, response, new MockFilterChain());
+        new RequestObservabilityFilter(new SimpleMeterRegistry()).doFilter(request, response, new MockFilterChain());
 
         assertEquals("outer-request", MDC.get("requestId"));
     }
