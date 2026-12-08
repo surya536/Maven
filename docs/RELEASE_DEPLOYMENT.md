@@ -41,7 +41,7 @@ human-readable aliases and must not be treated as immutable.
 Use a Linux host with Docker Engine, Docker Compose v2, OpenSSH, and curl. The
 deployment host must already have:
 
-- A checked-out copy of this repository containing `student/compose.yaml`.
+- A checked-out copy of this repository containing `student/compose.yaml`; set `DEPLOY_PATH` to the repository root (the workflow changes into its `student/` directory).
 - A production `student/.env` file populated from `student/.env.example`.
 - Network access to the production MySQL database and the required SMTP service.
 - A trusted HTTPS reverse proxy in front of the API; the Compose API port binds
@@ -109,7 +109,7 @@ The remote deployment script then:
 4. Waits up to 150 seconds for `/actuator/health/readiness` on the loopback port.
 5. Restores the previous image if the new container does not become healthy.
 
-The remote Compose project must be the production checkout under `DEPLOY_PATH`.
+The remote Compose project must be the production checkout under `DEPLOY_PATH/student`; `DEPLOY_PATH` itself is the repository root. The workflow exports the configured host port so the Compose port mapping and readiness check use the same value.
 The workflow uses `STUDENT_API_IMAGE` to override the Compose image and runs
 `docker compose up --no-build`; it will not build an image on the production host.
 
