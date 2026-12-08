@@ -48,7 +48,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 || "/api/auth/verify-email".equals(path)
                 || "/api/auth/resend-verification".equals(path)
                 || "/api/auth/forgot-password".equals(path)
-                || "/api/auth/reset-password".equals(path));
+                || "/api/auth/reset-password".equals(path)
+                || "/api/auth/refresh".equals(path)
+                || "/api/auth/logout".equals(path));
     }
 
     @Override
