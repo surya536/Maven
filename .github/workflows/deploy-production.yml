@@ -95,7 +95,7 @@ jobs:
           image="$(printf '%s' "$1" | base64 -d)"
           deploy_path="$(printf '%s' "$2" | base64 -d)"
           host_port="$(printf '%s' "$3" | base64 -d)"
-          cd "$deploy_path"
+          cd "$deploy_path/student"
 
           previous_container="$(docker compose -f compose.yaml ps -q student-api || true)"
           previous_image=""
@@ -104,6 +104,7 @@ jobs:
           fi
 
           export STUDENT_API_IMAGE="$image"
+          export HOST_PORT="$host_port"
           docker compose -f compose.yaml pull student-api
           docker compose -f compose.yaml up -d --no-build student-api
 
