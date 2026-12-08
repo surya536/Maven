@@ -14,7 +14,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/auth")
-@Tag(name = "Authentication", description = "Register, verify an email address, and obtain a JWT access token")
+@Tag(name = "Authentication", description = "Register, verify email, reset passwords, and obtain JWT access tokens")
 public class AuthController {
 
     private final AuthService authService;
@@ -42,6 +42,20 @@ public class AuthController {
     public ResponseEntity<Void> resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
         authService.resendVerification(request.getEmail());
         return ResponseEntity.accepted().build();
+    }
+
+    @Operation(summary = "Request password reset", description = "Sends a one-time password reset link when a verified account exists. The response does not disclose account existence.")
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authService.requestPasswordReset(request.getEmail());
+        return ResponseEntity.accepted().build();
+    }
+
+    @Operation(summary = "Reset password", description = "Consumes a single-use password reset token and stores a BCrypt password hash.")
+    @PostMapping("/reset-password")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(request.getToken(), request.getNewPassword());
+        return ResponseEntity.ok().build();
     }
 
     @Operation(summary = "Login", description = "Authenticates verified accounts and returns a short-lived JWT bearer token.")
