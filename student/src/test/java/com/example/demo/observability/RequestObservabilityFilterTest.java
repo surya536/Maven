@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.util.List;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -28,7 +30,7 @@ class RequestObservabilityFilterTest {
 
     @Test
     void preservesSafeRequestIdAndReturnsItToCaller() throws Exception {
-        RequestObservabilityFilter filter = new RequestObservabilityFilter();
+        RequestObservabilityFilter filter = new RequestObservabilityFilter(new SimpleMeterRegistry());
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/students");
         request.addHeader("X-Request-ID", "frontend-request_123");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -55,6 +57,7 @@ class RequestObservabilityFilterTest {
 
     @Test
     void requestLogContainsCorrelationIdButNeverQueryOrAuthorizationSecrets() throws Exception {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
         Logger logger = (Logger) LoggerFactory.getLogger(RequestObservabilityFilter.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
