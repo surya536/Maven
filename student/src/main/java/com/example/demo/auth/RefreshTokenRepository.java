@@ -1,6 +1,5 @@
 package com.example.demo.auth;
 
-import java.util.List;
 import java.util.Optional;
 
 import javax.persistence.LockModeType;
@@ -17,10 +16,13 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     @Query("select token from RefreshToken token where token.tokenHash = :tokenHash")
     Optional<RefreshToken> findByTokenHashForUpdate(@Param("tokenHash") String tokenHash);
 
-    List<RefreshToken> findAllByFamilyId(String familyId);
-
     @Modifying
     @Query("update RefreshToken token set token.revokedAt = CURRENT_TIMESTAMP "
             + "where token.familyId = :familyId and token.revokedAt is null")
     int revokeActiveFamily(@Param("familyId") String familyId);
+
+    @Modifying
+    @Query("update RefreshToken token set token.revokedAt = CURRENT_TIMESTAMP "
+            + "where token.userId = :userId and token.revokedAt is null")
+    int revokeAllActiveForUser(@Param("userId") Long userId);
 }
