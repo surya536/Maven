@@ -515,8 +515,10 @@ class StudentApiIntegrationTest {
                 refreshResult.getResponse().getContentAsString()).get("refreshToken").asText();
         assertNotEquals(originalRefreshToken, rotatedRefreshToken);
         assertEquals(2, refreshTokenRepository.count());
-        assertEquals(refreshTokenRepository.findAll().get(0).getExpiresAt(),
-                refreshTokenRepository.findAll().get(1).getExpiresAt());
+        assertEquals(1, refreshTokenRepository.findAll().stream()
+                .map(com.example.demo.auth.RefreshToken::getExpiresAt)
+                .distinct()
+                .count());
 
         mockMvc.perform(post("/api/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
