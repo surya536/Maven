@@ -49,7 +49,7 @@ class StudentApiIntegrationTest {
     }
 
     @Test
-    @WithMockUser(username = "tester@example.com", roles = "USER")
+    @WithMockUser(username = "admin@example.com", roles = "ADMIN")
     void studentCrudEndpointsWorkAgainstTestDatabase() throws Exception {
         String createRequest = """
                 {
@@ -104,8 +104,40 @@ class StudentApiIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+
     @Test
-    @WithMockUser(username = "tester@example.com", roles = "USER")
+    @WithMockUser(username = "standard-user@example.com", roles = "USER")
+    void standardUserCanReadButCannotCreateUpdateOrDeleteStudents() throws Exception {
+        mockMvc.perform(get("/api/students"))
+                .andExpect(status().isOk());
+
+        String studentRequest = """
+                {
+                  "name": "Forbidden Student",
+                  "rollno": 700,
+                  "qualification": "BSc",
+                  "course": "Computer Science",
+                  "year": 3,
+                  "halTickatno": 7001
+                }
+                """;
+
+        mockMvc.perform(post("/api/students")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(studentRequest))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/students/{id}", 999)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(studentRequest))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/students/{id}", 999))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "admin@example.com", roles = "ADMIN")
     void createEndpointRejectsInvalidStudentPayload() throws Exception {
         String invalidRequest = """
                 {
