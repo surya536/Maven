@@ -1,0 +1,53 @@
+groups:
+  - name: student-api-availability
+    rules:
+      - alert: StudentApiScrapeUnavailable
+        expr: up{job="student-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: student-api
+        annotations:
+          summary: Student API metrics endpoint is unavailable
+          description: Prometheus has been unable to scrape the protected API metrics endpoint for at least two minutes.
+
+      - alert: StudentApiHighServerErrorRate
+        expr: |
+          (
+            sum(rate(app_http_requests_total{job="student-api",outcome="server_error"}[5m]))
+            /
+            clamp_min(sum(rate(app_http_requests_total{job="student-api"}[5m])), 0.001)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          service: student-api
+        annotations:
+          summary: Student API 5xx rate is above 5%
+          description: More than 5% of recorded HTTP requests have returned server errors for five minutes.
+
+      - alert: StudentApiHighRequestLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(app_http_request_duration_seconds_bucket{job="student-api"}[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+          service: student-api
+        annotations:
+          summary: Student API p95 request latency exceeds one second
+          description: The p95 application request duration has remained above one second for ten minutes.
+
+  - name: student-api-security
+    rules:
+      - alert: StudentApiAuthenticationRateLimitSpike
+        expr: sum(increase(app_auth_rate_limit_rejections_total{job="student-api"}[5m])) > 20
+        for: 2m
+        labels:
+          severity: warning
+          service: student-api
+        annotations:
+          summary: Elevated authentication rate-limit rejections
+          description: More than 20 authentication requests were rate-limited in a five-minute window. Review source distribution and gateway logs; do not assume every rejection is malicious.
