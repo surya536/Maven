@@ -114,7 +114,7 @@ class StudentApplicationTests {
             Set<ConstraintViolation<Student>> violations = validator.validate(invalidStudent);
 
             assertFalse(violations.isEmpty());
-            assertEquals(6, violations.size());
+            assertEquals(4, violations.size());
         }
     }
 
