@@ -20,7 +20,8 @@ database password and configure a TLS-verified MySQL JDBC URL. The database host
 `DB_URL` must be reachable from the container network.
 
 Required variables:
-- `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
+- `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` (least-privilege runtime account)
+- `FLYWAY_DB_URL`, `FLYWAY_DB_USERNAME`, `FLYWAY_DB_PASSWORD` (separate migration account with reviewed DDL privileges)
 - `JWT_SECRET` (Base64-encoded random key, at least 32 bytes)
 - `JWT_REFRESH_EXPIRATION_MS` (refresh-token absolute lifetime in milliseconds; default 2592000000)
 - `CORS_ALLOWED_ORIGINS` (comma-separated exact frontend origins, e.g. `https://app.example.com`; no wildcard)
@@ -33,16 +34,21 @@ Optional tuning variables include `JWT_EXPIRATION_MS`, `AUTH_RATE_LIMIT_MAX_REQU
 
 ## 2. Apply database migrations first
 
-The application uses `spring.jpa.hibernate.ddl-auto=validate`. It does not create or
-modify production tables. Before deployment, apply the reviewed migrations for the
-existing `students` table, `app_users`, `email_verified` and
-`email_verification_tokens`, `password_reset_tokens`, `refresh_tokens`, and
-`student_audit_events`. Use a separate migration identity for DDL and a least-privilege
-runtime account. See [Database Security](DATABASE_SECURITY.md) and
-[Authentication](AUTHENTICATION.md) for the email verification migration SQL and required grants.
+Flyway applies versioned SQL migrations from `classpath:db/migration` at application
+startup, using the separate `FLYWAY_DB_*` migration identity. Hibernate remains
+configured with `ddl-auto=validate` and checks the resulting schema; it never creates
+or alters production tables.
 
-Do not start the container until migrations are complete and the runtime account has
-the required grants.
+For a new empty database, Flyway applies V1–V4 automatically. For an existing database
+that already has the complete schema represented by V1–V4, perform the documented
+one-time Flyway baseline at version 4 before starting this release. Do not baseline an
+incomplete or unknown schema. Follow [Database Migrations](DATABASE_MIGRATIONS.md)
+for the exact checks and commands.
+
+Keep `DB_*` credentials restricted to application DML. Give `FLYWAY_DB_*` credentials
+only the DDL and schema-history privileges required for migrations. Do not start the
+container until the database has been migrated/baselined and the runtime grants are
+verified.
 
 ## 3. Build and start
 
@@ -110,7 +116,8 @@ Do not delete persistent database storage during an application rollback.
 
 - [ ] Replace all example secrets and keep `.env` out of source control.
 - [ ] Rotate any database credential that was ever committed to Git history.
-- [ ] Use a dedicated runtime DB account with least-privilege grants.
+- [ ] Use a dedicated runtime DB account with least-privilege DML grants.
+- [ ] Configure separate protected Flyway migration credentials and baseline existing schemas at V4 only after full schema verification.
 - [ ] Apply and verify schema migrations before app startup.
 - [ ] Configure a verified SMTP sender, HTTPS email-verification frontend, and HTTPS password-reset frontend.
 - [ ] Configure refresh-token absolute expiry and secure client-side refresh-token storage.
