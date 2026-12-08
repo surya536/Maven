@@ -92,20 +92,21 @@ Validation:
 
 ## Student endpoints
 
-All endpoints below require authentication.
+All endpoints below require a valid JWT and the role shown in the access matrix.
 
-| Method | Path | Purpose | Success |
+| Method | Path | Purpose | Required role | Success |
 |---|---|---|---|
-| POST | `/api/students` | Create one student | 200 |
-| POST | `/api/students/bulk` | Create multiple students | 200 |
-| GET | `/api/students` | List all students | 200 |
-| GET | `/api/students/{id}` | Get one student | 200 |
-| PUT | `/api/students/{id}` | Update a student | 200 |
-| DELETE | `/api/students/{id}` | Delete a student | 200 |
+| POST | `/api/students` | Create one student | ADMIN | 200 |
+| POST | `/api/students/bulk` | Create multiple students | ADMIN | 200 |
+| GET | `/api/students` | List all students | USER or ADMIN | 200 |
+| GET | `/api/students/{id}` | Get one student | USER or ADMIN | 200 |
+| PUT | `/api/students/{id}` | Update a student | ADMIN | 200 |
+| DELETE | `/api/students/{id}` | Delete a student | ADMIN | 200 |
 
 Common errors:
 - `400`: invalid request body; field details are returned in `validationErrors`.
 - `401`: missing, invalid, or expired JWT.
+- `403`: authenticated user lacks the role required by the endpoint.
 - `404`: requested student does not exist.
 - `409`: email is already registered.
 - `500`: generic server error without internal diagnostics.
