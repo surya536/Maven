@@ -23,7 +23,7 @@ Required variables:
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`
 - `JWT_SECRET` (Base64-encoded random key, at least 32 bytes)
 - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`
-- `EMAIL_VERIFICATION_URL` (public HTTPS frontend verification page)
+- `EMAIL_VERIFICATION_URL` (public HTTPS frontend verification page)\n- `PASSWORD_RESET_URL` (public HTTPS frontend password reset page)
 
 Optional tuning variables include `JWT_EXPIRATION_MS`, `AUTH_RATE_LIMIT_MAX_REQUESTS`,
 `AUTH_RATE_LIMIT_WINDOW_MS`, the SMTP flags, and the Hikari pool settings.
@@ -97,7 +97,7 @@ Do not delete persistent database storage during an application rollback.
 - [ ] Rotate any database credential that was ever committed to Git history.
 - [ ] Use a dedicated runtime DB account with least-privilege grants.
 - [ ] Apply and verify schema migrations before app startup.
-- [ ] Configure a verified SMTP sender and HTTPS email-verification frontend.
+- [ ] Configure a verified SMTP sender, HTTPS email-verification frontend, and HTTPS password-reset frontend.
 - [ ] Enable HTTPS at a trusted reverse proxy and restrict direct app-port access.
 - [ ] Configure trusted proxy headers only when traffic can reach the app through that proxy.
 - [ ] Keep Actuator metrics private and configure centralized logs, metrics, and alerts.
