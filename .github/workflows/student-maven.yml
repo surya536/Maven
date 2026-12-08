@@ -4,13 +4,13 @@ on:
   push:
     paths:
       - "student/**"
-      - ".github/workflows/student-maven.yml"
+      - ".github/workflows/**"
       - ".github/dependabot.yml"
       - "docs/ci-cd-security-gates.md"
   pull_request:
     paths:
       - "student/**"
-      - ".github/workflows/student-maven.yml"
+      - ".github/workflows/**"
       - ".github/dependabot.yml"
       - "docs/ci-cd-security-gates.md"
 
