@@ -8,6 +8,7 @@
 - Stateless JWT bearer authentication for all other endpoints
 - Role-based authorization: `ROLE_USER` can read student records; `ROLE_ADMIN` can create, update, and delete
 - One-hour token lifetime by default
+- Per-client rate limiting for login and registration (10 requests per 60 seconds by default)
 - Every self-registered account receives `ROLE_USER`; registration cannot assign elevated roles
 - Swagger UI advertises the HTTP Bearer JWT scheme
 
@@ -18,6 +19,8 @@ Configure these values in the deployment environment or secret manager:
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`: MySQL connection
 - `JWT_SECRET`: Base64-encoded random key of at least 32 bytes
 - `JWT_EXPIRATION_MS`: token lifetime in milliseconds (default 3600000)
+- `AUTH_RATE_LIMIT_MAX_REQUESTS`: maximum login or registration requests per client IP in one window (default 10)
+- `AUTH_RATE_LIMIT_WINDOW_MS`: authentication rate-limit window in milliseconds (default 60000)
 
 Generate a key locally with:
 
@@ -125,7 +128,9 @@ generic message and do not reveal whether an email exists.
 
 - Enforce HTTPS and secure the database connection with TLS certificate validation.
 - Store JWT and database secrets in a secret manager; rotate them after exposure.
-- Add rate limiting at the reverse proxy/API gateway for registration and login.
+- Keep application-level login/registration limits enabled and add reverse-proxy/API-gateway limits.
+- The in-memory application limiter is per application instance; use a shared store or gateway enforcement when running multiple instances.
+- Ensure the trusted reverse proxy configuration makes the servlet remote address represent the client; never trust arbitrary forwarded headers.
 - Add email verification, account recovery, and account lockout/abuse controls before
   opening public registration.
 - Add an explicit administrator provisioning process; never accept roles from public
