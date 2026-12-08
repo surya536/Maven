@@ -59,11 +59,17 @@ public class SecurityConfig {
                 .antMatchers("/api/auth/**", "/v3/api-docs/**", "/swagger-ui/**",
                         "/swagger-ui.html").permitAll()
                 .antMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .antMatchers(HttpMethod.GET, "/api/students/**").hasAnyRole("USER", "ADMIN")
+                .antMatchers(HttpMethod.POST, "/api/students/**").hasRole("ADMIN")
+                .antMatchers(HttpMethod.PUT, "/api/students/**").hasRole("ADMIN")
+                .antMatchers(HttpMethod.DELETE, "/api/students/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             .and()
             .exceptionHandling()
                 .authenticationEntryPoint((request, response, exception) ->
                         response.sendError(401, "Unauthorized"))
+                .accessDeniedHandler((request, response, exception) ->
+                        response.sendError(403, "Forbidden"))
             .and()
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
