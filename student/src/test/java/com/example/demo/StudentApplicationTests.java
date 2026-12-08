@@ -22,6 +22,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.demo.audit.StudentAuditRepository;
 import com.example.demo.entiy.Student;
 import com.example.demo.repository.StudentRepository;
 import com.example.demo.service.StudentService;
@@ -31,6 +32,9 @@ class StudentApplicationTests {
 
     @Mock
     private StudentRepository repository;
+
+    @Mock
+    private StudentAuditRepository auditRepository;
 
     @InjectMocks
     private StudentService service;
