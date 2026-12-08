@@ -5,21 +5,45 @@ on:
     paths:
       - "student/**"
       - ".github/workflows/student-maven.yml"
+      - ".github/dependabot.yml"
   pull_request:
     paths:
       - "student/**"
       - ".github/workflows/student-maven.yml"
+      - ".github/dependabot.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: student-security-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test:
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: always
+
+  security-and-build:
+    name: Security scans and build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout source without submodule processing
-        run: |
-          git init
-          git remote add origin https://github.com/${{ github.repository }}.git
-          git fetch --depth=1 origin ${{ github.sha }}
-          git checkout --detach FETCH_HEAD
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+          fetch-depth: 0
 
       - name: Set up Java 17
         uses: actions/setup-java@v5
@@ -27,14 +51,65 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
+          cache-dependency-path: student/pom.xml
 
       - name: Verify Maven installation
         run: mvn --version
+
+      - name: Detect leaked secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Scan source dependencies and configuration
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: student
+          scanners: vuln,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
 
       - name: Run Maven verification
         working-directory: student
         run: mvn --batch-mode --no-transfer-progress clean verify
 
+      - name: Generate CycloneDX dependency SBOM
+        working-directory: student
+        run: mvn --batch-mode --no-transfer-progress org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom -DoutputFormat=json -DoutputName=bom
+
       - name: Build production Docker image
         working-directory: student
-        run: docker build --tag student-api:ci .
+        run: docker build --pull --tag student-api:ci .
+
+      - name: Scan production Docker image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: student-api:ci
+          scan-type: image
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+      - name: Generate container image SBOM
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: student-api:ci
+          scan-type: image
+          format: cyclonedx
+          output: student-image.cdx.json
+          exit-code: "0"
+
+      - name: Upload software bills of materials
+        uses: actions/upload-artifact@v4
+        with:
+          name: student-sbom-${{ github.sha }}
+          path: |
+            student/target/bom.json
+            student-image.cdx.json
+          if-no-files-found: error
+          retention-days: 90
