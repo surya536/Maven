@@ -191,3 +191,19 @@ Do not delete persistent database storage during an application rollback.
 The Compose file is a deployment baseline, not a substitute for infrastructure review.
 Set resource limits, network policies, TLS, backups, and monitoring to match the target
 environment and expected workload.
+
+## 9. Automated releases and production deployment
+
+For versioned image publishing, digest signing, SBOM/provenance attestations, and
+an approval-gated deployment workflow, follow [Release and Deployment Automation](RELEASE_DEPLOYMENT.md).
+
+Local Compose development continues to build `student-api:local` by default.
+The production workflow sets `STUDENT_API_IMAGE` to the reviewed GHCR release
+image, pulls that image, and starts the service with `--no-build`. Production
+hosts must be authenticated to GHCR with a dedicated read-only package credential.
+
+Production deployment is manual and protected by the GitHub `production`
+Environment. Configure its required reviewers and SSH secrets before using the
+workflow. A deployment is considered successful only after the readiness endpoint
+responds successfully; the workflow attempts to restore the previous image if
+the new release does not become ready.
