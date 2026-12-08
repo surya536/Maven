@@ -24,7 +24,8 @@ Required variables:
 - `JWT_SECRET` (Base64-encoded random key, at least 32 bytes)
 - `JWT_REFRESH_EXPIRATION_MS` (refresh-token absolute lifetime in milliseconds; default 2592000000)
 - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`
-- `EMAIL_VERIFICATION_URL` (public HTTPS frontend verification page)\n- `PASSWORD_RESET_URL` (public HTTPS frontend password reset page)\n- `PASSWORD_RESET_URL` (public HTTPS frontend password reset page)
+- `EMAIL_VERIFICATION_URL` (public HTTPS frontend verification page)
+- `PASSWORD_RESET_URL` (public HTTPS frontend password reset page)
 
 Optional tuning variables include `JWT_EXPIRATION_MS`, `AUTH_RATE_LIMIT_MAX_REQUESTS`,
 `AUTH_RATE_LIMIT_WINDOW_MS`, the SMTP flags, and the Hikari pool settings.
@@ -99,6 +100,7 @@ Do not delete persistent database storage during an application rollback.
 - [ ] Use a dedicated runtime DB account with least-privilege grants.
 - [ ] Apply and verify schema migrations before app startup.
 - [ ] Configure a verified SMTP sender, HTTPS email-verification frontend, and HTTPS password-reset frontend.
+- [ ] Configure refresh-token absolute expiry and secure client-side refresh-token storage.
 - [ ] Configure refresh-token expiry and ensure clients store refresh tokens in a secure platform-protected location.
 - [ ] Enable HTTPS at a trusted reverse proxy and restrict direct app-port access.
 - [ ] Configure trusted proxy headers only when traffic can reach the app through that proxy.
