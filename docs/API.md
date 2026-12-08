@@ -2,22 +2,75 @@
 
 Base URL: `http://localhost:8081`
 
-Interactive OpenAPI documentation is available when the application is running:
+## Interactive API documentation
 
 - Swagger UI: `http://localhost:8081/swagger-ui.html`
 - OpenAPI JSON: `http://localhost:8081/v3/api-docs`
 
+Use Swagger's **Authorize** control to provide a JWT as a Bearer token.
+
 ## Authentication
 
-Authentication is not currently implemented. Do not expose this API to the public
-internet or use it with real student data until an authentication and authorization
-layer is added.
+Student endpoints require a valid JWT. Registration and login are public.
+
+### Register
+
+`POST /api/auth/register`
+
+```json
+{
+  "email": "student@example.com",
+  "password": "Use-a-long-unique-password"
+}
+```
+
+Passwords must contain 12–72 characters. They are stored as BCrypt hashes.
+New registrations receive the standard `ROLE_USER` role; public registration cannot
+create administrators.
+
+Successful registration returns `201 Created`. Duplicate email returns `409 Conflict`.
+
+### Login
+
+`POST /api/auth/login`
+
+```json
+{
+  "email": "student@example.com",
+  "password": "Use-a-long-unique-password"
+}
+```
+
+Response:
+
+```json
+{
+  "accessToken": "<JWT>",
+  "tokenType": "Bearer",
+  "expiresIn": 3600
+}
+```
+
+### Use the token
+
+Send the token in the Authorization header for every student API request:
+
+```http
+Authorization: Bearer <JWT>
+```
+
+Example:
+
+```bash
+curl http://localhost:8081/api/students \
+  -H "Authorization: Bearer <JWT>"
+```
+
+Tokens expire after one hour by default. Configure `JWT_EXPIRATION_MS` to change
+the lifetime. Keep the JWT signing key private and rotate it if exposed. Existing
+tokens become invalid when the signing key changes.
 
 ## Student representation
-
-The current JSON property for the hall-ticket number is `halTickatno`, matching the
-existing JavaBean accessor. A future API version should correct this spelling with a
-backward-compatible migration.
 
 ```json
 {
@@ -30,11 +83,16 @@ backward-compatible migration.
 }
 ```
 
-Validation rules:
-- `name`, `qualification`, and `course` must not be blank and may contain at most 100 characters.
-- `rollno`, `year`, and `halTickatno` must be positive integers.
+The current JSON property `halTickatno` follows the existing JavaBean accessor. A
+future API version should correct the spelling through a backward-compatible migration.
 
-## Endpoints
+Validation:
+- `name`, `qualification`, and `course` must not be blank and may contain at most 100 characters.
+- `rollno`, `year`, and `halTickatno` must be positive.
+
+## Student endpoints
+
+All endpoints below require authentication.
 
 | Method | Path | Purpose | Success |
 |---|---|---|---|
@@ -45,43 +103,16 @@ Validation rules:
 | PUT | `/api/students/{id}` | Update a student | 200 |
 | DELETE | `/api/students/{id}` | Delete a student | 200 |
 
-A missing student returns `404`. Invalid request bodies return `400` with a
-`validationErrors` object. Unexpected server errors return a generic `500` response
-without exposing internal exception details.
+Common errors:
+- `400`: invalid request body; field details are returned in `validationErrors`.
+- `401`: missing, invalid, or expired JWT.
+- `404`: requested student does not exist.
+- `409`: email is already registered.
+- `500`: generic server error without internal diagnostics.
 
-## Example requests
-
-Create:
-```bash
-curl -X POST http://localhost:8081/api/students \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Surya","rollno":101,"qualification":"BSc","course":"Computer Science","year":3,"halTickatno":1001}'
-```
-
-List:
-```bash
-curl http://localhost:8081/api/students
-```
-
-Get by ID:
-```bash
-curl http://localhost:8081/api/students/1
-```
-
-Update:
-```bash
-curl -X PUT http://localhost:8081/api/students/1 \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Surya Updated","rollno":102,"qualification":"MSc","course":"IT","year":2,"halTickatno":1002}'
-```
-
-Delete:
-```bash
-curl -X DELETE http://localhost:8081/api/students/1
-```
-
-## CORS
+## CORS and browser clients
 
 The controller currently allows browser requests from `http://localhost:3000` and
-`http://localhost:5173`. Update this allowlist for the actual frontend deployment;
-avoid wildcard origins when credentials are used.
+`http://localhost:5173`. Update this allowlist for the actual frontend deployment.
+Use HTTPS in production. For browser applications, consider a backend-for-frontend
+with Secure, HttpOnly, SameSite cookies rather than exposing bearer tokens to JavaScript.
