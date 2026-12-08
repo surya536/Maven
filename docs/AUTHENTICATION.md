@@ -83,6 +83,34 @@ The application reloads current user authorities from the database when validati
 each bearer token, so role changes take effect for subsequent requests after login
 with a newly issued token.
 
+## Student change audit trail
+
+The application writes append-only audit events for student CREATE, UPDATE, and DELETE
+operations. Each event records the authenticated actor email, action, resource type,
+student ID, and UTC event timestamp. Student field values and passwords are never
+copied into the audit record.
+
+Create the audit table through the deployment migration before starting the application:
+
+```sql
+CREATE TABLE student_audit_events (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    actor_email VARCHAR(190) NOT NULL,
+    event_action VARCHAR(40) NOT NULL,
+    resource_type VARCHAR(40) NOT NULL,
+    resource_id VARCHAR(64) NOT NULL,
+    occurred_at TIMESTAMP(6) NOT NULL,
+    PRIMARY KEY (id),
+    INDEX idx_student_audit_resource (resource_type, resource_id),
+    INDEX idx_student_audit_occurred (occurred_at)
+);
+```
+
+Grant the runtime database account INSERT permission on this table. Keep UPDATE and
+DELETE privileges restricted to a separate database maintenance role. Export audit
+records to a protected, centrally managed log store for long-term retention and
+tamper-evident monitoring; database audit rows alone are not a tamper-proof archive.
+
 ## API usage
 
 1. Register with an email and a password of 12–72 characters.

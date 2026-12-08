@@ -1,5 +1,6 @@
 package com.example.demo;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -12,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.example.demo.auth.AppUserRepository;
+import com.example.demo.audit.StudentAuditEvent;
+import com.example.demo.audit.StudentAuditRepository;
 import com.example.demo.repository.StudentRepository;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -40,11 +43,15 @@ class StudentApiIntegrationTest {
     private AppUserRepository userRepository;
 
     @Autowired
+    private StudentAuditRepository auditRepository;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
     @BeforeEach
     void cleanDatabase() {
         repository.deleteAll();
+        auditRepository.deleteAll();
         userRepository.deleteAll();
     }
 
@@ -102,6 +109,16 @@ class StudentApiIntegrationTest {
 
         mockMvc.perform(get("/api/students/{id}", id))
                 .andExpect(status().isNotFound());
+
+        assertEquals(3, auditRepository.count());
+        assertTrue(auditRepository.findAll().stream()
+                .allMatch(event -> "admin@example.com".equals(event.getActorEmail())));
+        assertTrue(auditRepository.findAll().stream()
+                .anyMatch(event -> "CREATE".equals(event.getAction())));
+        assertTrue(auditRepository.findAll().stream()
+                .anyMatch(event -> "UPDATE".equals(event.getAction())));
+        assertTrue(auditRepository.findAll().stream()
+                .anyMatch(event -> "DELETE".equals(event.getAction())));
     }
 
 
