@@ -7,9 +7,13 @@ The application reads its database connection from `DB_URL`, `DB_USERNAME`, and
 variables in your local shell, deployment platform, or CI secret store. Do not commit
 a real `.env` file.
 
-The application uses Hibernate `ddl-auto=validate`: it checks that the schema exists
-but does not create, alter, or drop tables automatically. Apply schema changes through
-a reviewed database migration process. SQL logging and Open Session in View are disabled.
+The application uses Flyway for reviewed, versioned schema migrations and Hibernate
+`ddl-auto=validate` to check the migrated schema. Flyway uses the separate
+`FLYWAY_DB_URL`, `FLYWAY_DB_USERNAME`, and `FLYWAY_DB_PASSWORD` connection in production;
+the application runtime connection remains restricted to DML. See
+[Database Migrations](DATABASE_MIGRATIONS.md) for fresh-database setup and the safe
+one-time baseline procedure for existing V1–V4 schemas. SQL logging and Open Session
+in View are disabled.
 
 ## Create a least-privilege MySQL account
 
@@ -28,8 +32,7 @@ SHOW GRANTS FOR 'student_app'@'localhost';
 ```
 
 The runtime account should not have `CREATE`, `ALTER`, `DROP`, `GRANT OPTION`,
-or administrative privileges. Use a separate, temporary migration account when schema
-changes are required. If the application connects from another host or container,
+or administrative privileges. Use a separate, temporary migration account for Flyway schema changes. If the application connects from another host or container,
 replace `localhost` with the narrowest permitted host/network rather than using `%`.
 
 ## Production requirements

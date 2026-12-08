@@ -52,7 +52,7 @@ Use a different key for every environment. Never commit a real key or SMTP crede
 
 ## Database migration
 
-Because Hibernate is configured with `ddl-auto=validate`, apply reviewed migrations before starting the application against an existing database. For MySQL 8, the email verification migration is:
+Flyway now owns schema changes and runs the versioned SQL in `student/src/main/resources/db/migration` before Hibernate validates the schema. Fresh databases receive V1–V4 automatically. Existing databases with the complete V1–V4 schema must be baselined at version 4 after verification; follow [Database Migrations](DATABASE_MIGRATIONS.md). The SQL below documents the historical V2 email-verification change only—do not run it manually against a Flyway-managed database. For MySQL 8, that historical change is:
 
 ```sql
 -- Preserve access for accounts that existed before email verification was introduced.
@@ -187,7 +187,7 @@ Access JWTs are stateless and remain valid until their configured expiry after a
 
 ### Password reset database migration
 
-Apply `docs/migrations/password-reset-mysql8.sql` after the email-verification migration and before deploying this version. The runtime database account requires SELECT, INSERT, and DELETE on `password_reset_tokens`, plus UPDATE on `app_users`. Use a separate migration identity for DDL.
+Flyway applies the password-reset schema as V3 on a fresh database. Existing databases must be baselined only after confirming that this table and its constraints already exist. The runtime database account requires SELECT, INSERT, and DELETE on `password_reset_tokens`, plus UPDATE on `app_users`; Flyway uses the separate migration identity for DDL.
 
 ## Refresh tokens and session rotation
 
@@ -230,4 +230,4 @@ Store refresh tokens in a secure, platform-protected store. For browser clients,
 
 ### Refresh token database migration
 
-Apply `docs/migrations/refresh-tokens-mysql8.sql` after the email-verification and password-reset migrations and before deploying this version. The runtime database account requires SELECT, INSERT, and UPDATE on `refresh_tokens`. Use a separate migration identity for DDL. Retain revoked token hashes until the associated session family expires so reuse detection remains possible; schedule cleanup of expired families after the security-retention window.
+Flyway applies the refresh-token schema as V4 on a fresh database. Existing databases must be baselined only after confirming that the table, constraints, and indexes already exist. The runtime database account requires SELECT, INSERT, and UPDATE on `refresh_tokens`; Flyway uses the separate migration identity for DDL. Retain revoked token hashes until the associated session family expires so reuse detection remains possible; schedule cleanup of expired families after the security-retention window.
