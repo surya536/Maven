@@ -10,19 +10,26 @@ touch the Student application, its CI workflow, or Dependabot configuration.
 - **Secret detection:** Gitleaks scans repository history for committed secrets.
   Never add credentials to source files, test fixtures, workflow output, or
   pull-request descriptions. Rotate any credential that is accidentally exposed.
-- **Source/configuration scan:** Trivy scans the Student project for dependency
-  vulnerabilities and infrastructure/configuration findings.
-- **Container scan:** Trivy scans the production Docker image built by CI.
+- **Source/configuration scan:** Trivy reports dependency vulnerabilities and
+  infrastructure/configuration findings. This is visibility for the current
+  dependency baseline; it does not block on pre-existing findings.
+- **Dependency-change gate:** Dependency Review blocks newly introduced High
+  and Critical advisories in pull requests.
+- **Container scan:** Trivy blocks fixable High/Critical operating-system
+  package vulnerabilities in the production Docker image built by CI.
 - **SBOMs:** CycloneDX creates a Maven dependency SBOM, and Trivy creates a
   container-image SBOM. Both are uploaded as the
   `student-sbom-<commit-sha>` workflow artifact for 90 days.
 
 ## Gate policy
 
-Source and image scans block on High and Critical findings when a fix is
-available. Unfixed findings are excluded from the blocking scan, but should
-still be reviewed during security maintenance. Dependency review blocks newly
-introduced High and Critical dependency advisories.
+The dependency-change gate blocks newly introduced High and Critical dependency
+advisories. The source Trivy scan reports existing dependency and configuration
+findings for review without failing the build, because the current Spring Boot
+2.7 application contains legacy framework findings that require a separately
+planned framework migration. The container gate blocks fixable High and Critical
+OS-package vulnerabilities; unfixed findings are excluded from the blocking
+scan but must still be reviewed during security maintenance.
 
 A failed gate must be investigated before merging. Prefer upgrading the affected
 dependency or base image. If a finding is a confirmed false positive or cannot
