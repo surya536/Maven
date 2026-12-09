@@ -1,15 +1,19 @@
-# Student Management API
+# Student REST API
 
 Base URL: `http://localhost:8081`
 
-All endpoints except registration, login, email verification, password recovery,
-health, and info require a valid Bearer access token.
+## Interactive API documentation
+
+- Swagger UI: `http://localhost:8081/swagger-ui.html`
+- OpenAPI JSON: `http://localhost:8081/v3/api-docs`
+
+Use Swagger's **Authorize** control to provide a JWT as a Bearer token.
 
 ## AI assistant (initial phase)
 
-The AI routes are additive and do not change the existing authentication or student
-API contracts. The initial chatbot answers Maven portal usage questions only; it
-does not yet query student records.
+AI routes are additive and do not change existing authentication or student API
+contracts. The first chatbot phase answers Maven portal usage questions only; it
+does not query student records.
 
 ### Chatbot
 
@@ -43,103 +47,111 @@ Configure `OPENAI_API_KEY`, `OPENAI_MODEL`, and optionally
 placed in the React/Vite environment or committed to source control. The backend
 uses OpenAI's Responses API with `store: false`.
 
-Smart Search and AI Analytics will be introduced as separate additive endpoints in
-the next implementation phase. Their query execution and all database access will
-remain inside Spring Boot.
+AI POST endpoints are rate-limited per authenticated user using Redis. Defaults
+allow 20 requests per 60 seconds. Configure `AI_RATE_LIMIT_MAX_REQUESTS` and
+`AI_RATE_LIMIT_WINDOW_MS`. The filter fails closed if Redis is unavailable.
+
+Smart Search and AI Analytics will be added as separate endpoints in subsequent
+phases. Their query execution and all database access will remain inside Spring Boot.
 
 ## Authentication
+
+Student endpoints require a valid JWT. Registration and login are public.
 
 ### Register
 
 `POST /api/auth/register`
 
-Request:
-
 ```json
 {
   "email": "student@example.com",
-  "password": "a-long-password"
+  "password": "Use-a-long-unique-password"
 }
 ```
 
-Registration creates an unverified USER account. Public registration cannot create
-an ADMIN account. Passwords must be 12–72 characters. The API returns `201` with
-no response body.
+Passwords must contain 12–72 characters. They are stored as BCrypt hashes.
+New registrations receive the standard `ROLE_USER` role; public registration cannot
+create administrators.
+
+Successful registration returns `201 Created`. Duplicate email returns `409 Conflict`.
 
 ### Login
 
 `POST /api/auth/login`
 
-Request:
-
 ```json
 {
   "email": "student@example.com",
-  "password": "a-long-password"
+  "password": "Use-a-long-unique-password"
 }
 ```
 
-Response includes `accessToken`, `tokenType`, `expiresIn`, `refreshToken`, and
-`refreshExpiresIn`.
+Response:
 
-### Verify email
+```json
+{
+  "accessToken": "<JWT>",
+  "tokenType": "Bearer",
+  "expiresIn": 3600
+}
+```
 
-`POST /api/auth/verify-email`
+### Use the token
 
-Request: `{"token":"..."}`
+Send the token in the Authorization header for every student API request:
 
-### Resend verification
+```http
+Authorization: Bearer <JWT>
+```
 
-`POST /api/auth/resend-verification`
+Example:
 
-Request: `{"email":"student@example.com"}`
+```bash
+curl http://localhost:8081/api/students \
+  -H "Authorization: Bearer <JWT>"
+```
 
-### Forgot password
+Tokens expire after one hour by default. Configure `JWT_EXPIRATION_MS` to change
+the lifetime. Keep the JWT signing key private and rotate it if exposed. Existing
+tokens become invalid when the signing key changes.
 
-`POST /api/auth/forgot-password`
+## Student representation
 
-Request: `{"email":"student@example.com"}`
+```json
+{
+  "name": "Surya",
+  "rollno": 101,
+  "qualification": "BSc",
+  "course": "Computer Science",
+  "year": 3,
+  "halTickatno": 1001
+}
+```
 
-### Reset password
+The current JSON property `halTickatno` follows the existing JavaBean accessor. A
+future API version should correct the spelling through a backward-compatible migration.
 
-`POST /api/auth/reset-password`
+Validation:
+- `name`, `qualification`, and `course` must not be blank and may contain at most 100 characters.
+- `rollno`, `year`, and `halTickatno` must be positive.
 
-Request: `{"token":"...","newPassword":"a-new-long-password"}`
+## Student endpoints
 
-### Refresh access token
+All endpoints below require a valid JWT and the role shown in the access matrix.
 
-`POST /api/auth/refresh`
+| Method | Path | Purpose | Required role | Success |
+|---|---|---|---|---|
+| POST | `/api/students` | Create one student | ADMIN | 200 |
+| POST | `/api/students/bulk` | Create multiple students | ADMIN | 200 |
+| GET | `/api/students` | List all students | USER or ADMIN | 200 |
+| GET | `/api/students/{id}` | Get one student | USER or ADMIN | 200 |
+| PUT | `/api/students/{id}` | Update a student | ADMIN | 200 |
+| DELETE | `/api/students/{id}` | Delete a student | ADMIN | 200 |
 
-Request: `{"refreshToken":"..."}`
-
-Refresh tokens are rotated. The previous refresh token becomes invalid after a
-successful refresh.
-
-### Logout
-
-`POST /api/auth/logout`
-
-Request: `{"refreshToken":"..."}`
-
-## Students
-
-All student endpoints require a Bearer access token.
-
-- `GET /api/students`: USER or ADMIN
-- `GET /api/students/{id}`: USER or ADMIN
-- `POST /api/students`: ADMIN only
-- `POST /api/students/bulk`: ADMIN only
-- `PUT /api/students/{id}`: ADMIN only
-- `DELETE /api/students/{id}`: ADMIN only
-
-Student fields: `name`, `rollno`, `qualification`, `course`, `year`, and
-`halTickatno`. Required strings must be nonblank and at most 100 characters;
-numeric fields must be positive.
-
-## Errors
-
-- `401`: missing or invalid access token.
-- `403`: authenticated user lacks the required role.
+Common errors:
+- `400`: invalid request body; field details are returned in `validationErrors`.
+- `401`: missing, invalid, or expired JWT.
+- `403`: authenticated user lacks the role required by the endpoint.
 - `404`: requested student does not exist.
 - `409`: email is already registered.
 - `429`: authentication endpoint rate limit exceeded; retry after the number of seconds in the `Retry-After` header.
