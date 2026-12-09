@@ -56,6 +56,7 @@ export const api = {
     const refreshToken = tokens.refresh()
     try { if (refreshToken) await request('/api/auth/logout', json('POST', { refreshToken })) } finally { tokens.clear() }
   },
+  chat: (message) => request('/api/ai/chat', json('POST', { message })),
   students: () => request('/api/students'),
   createStudent: (student) => request('/api/students', json('POST', student)),
   updateStudent: (id, student) => request(`/api/students/${id}`, json('PUT', student)),
