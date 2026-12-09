@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import com.example.demo.ai.AiRateLimitFilter;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,6 +40,14 @@ public class SecurityConfig {
         this.rateLimitFilter = rateLimitFilter;
         this.aiRateLimitFilter = aiRateLimitFilter;
         this.userDetailsService = userDetailsService;
+    }
+
+    @Bean
+    public FilterRegistrationBean<AiRateLimitFilter> aiRateLimitFilterRegistration(
+            AiRateLimitFilter filter) {
+        FilterRegistrationBean<AiRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean
