@@ -17,6 +17,10 @@ function App() {
   const [form, setForm] = useState(emptyStudent)
   const [showForm, setShowForm] = useState(false)
   const [selected, setSelected] = useState('')
+  const [chatOpen, setChatOpen] = useState(false)
+  const [chatMessages, setChatMessages] = useState([{ role: 'assistant', content: 'Hi! I’m Maven Assistant. Ask me how to use your student portal.' }])
+  const [chatInput, setChatInput] = useState('')
+  const [chatBusy, setChatBusy] = useState(false)
 
   const filtered = useMemo(() => students.filter(s =>
     [s.name, s.course, s.qualification, s.rollno].join(' ').toLowerCase().includes(query.toLowerCase())
@@ -82,6 +86,23 @@ function App() {
     try { await api.deleteStudent(id); flash('Student deleted.'); await loadStudents() }
     catch (e) { flash(e.message, true) }
     finally { setBusy(false) }
+  }
+
+  async function sendChat(e) {
+    e.preventDefault()
+    const message = chatInput.trim()
+    if (!message || chatBusy) return
+    setChatMessages(previous => [...previous, { role: 'user', content: message }])
+    setChatInput('')
+    setChatBusy(true)
+    try {
+      const result = await api.chat(message)
+      setChatMessages(previous => [...previous, { role: 'assistant', content: result.answer }])
+    } catch (e) {
+      setChatMessages(previous => [...previous, { role: 'assistant', content: e.message || 'The assistant is temporarily unavailable. Please try again.' }])
+    } finally {
+      setChatBusy(false)
+    }
   }
 
   async function signOut() {
@@ -176,6 +197,28 @@ function App() {
           </table></div><div className="table-footer">Showing <b>{filtered.length}</b> of <b>{students.length}</b> records <span>Live data from Spring Boot API</span></div>
         </section>
         <footer className="footer">Maven Student Portal <span>Built with React · Spring Boot · JWT</span></footer>
+        <div className="ai-chat-root">
+          {chatOpen && <section className="ai-chat-panel" aria-label="Maven AI assistant">
+            <header className="ai-chat-header">
+              <div><span className="ai-chat-symbol">✦</span><div><b>Maven Assistant</b><small>Powered by OpenAI</small></div></div>
+              <button type="button" className="ai-chat-close" onClick={() => setChatOpen(false)} aria-label="Close assistant">×</button>
+            </header>
+            <div className="ai-chat-messages" aria-live="polite">
+              {chatMessages.map((item, index) => <div key={index} className={`ai-chat-message ${item.role}`}>{item.content}</div>)}
+              {chatBusy && <div className="ai-chat-message assistant typing">Thinking…</div>}
+            </div>
+            <form className="ai-chat-form" onSubmit={sendChat}>
+              <textarea value={chatInput} onChange={e => setChatInput(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(e) } }}
+                maxLength={2000} rows={2} placeholder="Ask about your Maven portal…" aria-label="Message Maven Assistant" />
+              <button type="submit" disabled={chatBusy || !chatInput.trim()}>Send <span>↑</span></button>
+            </form>
+            <p className="ai-chat-note">Portal help only in this first release. Live student-data answers are coming next.</p>
+          </section>}
+          <button type="button" className="ai-chat-launcher" onClick={() => setChatOpen(open => !open)}>
+            <span>✦</span> {chatOpen ? 'Close assistant' : 'Ask Maven AI'}
+          </button>
+        </div>
       </section>
     </main>
   </div>
