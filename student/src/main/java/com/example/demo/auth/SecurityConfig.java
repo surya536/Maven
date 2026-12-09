@@ -3,6 +3,8 @@ package com.example.demo.auth;
 import java.util.Arrays;
 import java.util.List;
 
+import com.example.demo.ai.AiRateLimitFilter;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,15 +28,26 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final RateLimitFilter rateLimitFilter;
+    private final AiRateLimitFilter aiRateLimitFilter;
     private final AppUserDetailsService userDetailsService;
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
             RateLimitFilter rateLimitFilter,
+            AiRateLimitFilter aiRateLimitFilter,
             AppUserDetailsService userDetailsService) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.rateLimitFilter = rateLimitFilter;
+        this.aiRateLimitFilter = aiRateLimitFilter;
         this.userDetailsService = userDetailsService;
+    }
+
+    @Bean
+    public FilterRegistrationBean<AiRateLimitFilter> aiRateLimitFilterRegistration(
+            AiRateLimitFilter filter) {
+        FilterRegistrationBean<AiRateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean
@@ -118,7 +131,8 @@ public class SecurityConfig {
                         response.sendError(403, "Forbidden"))
             .and()
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-            .addFilterBefore(rateLimitFilter, JwtAuthenticationFilter.class);
+            .addFilterBefore(rateLimitFilter, JwtAuthenticationFilter.class)
+            .addFilterAfter(aiRateLimitFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

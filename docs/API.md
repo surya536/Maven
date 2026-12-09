@@ -9,6 +9,51 @@ Base URL: `http://localhost:8081`
 
 Use Swagger's **Authorize** control to provide a JWT as a Bearer token.
 
+## AI assistant (initial phase)
+
+AI routes are additive and do not change existing authentication or student API
+contracts. The first chatbot phase answers Maven portal usage questions only; it
+does not query student records.
+
+### Chatbot
+
+`POST /api/ai/chat`
+
+Requires an authenticated USER or ADMIN access token.
+
+Request:
+
+```json
+{
+  "message": "How do I add a student?"
+}
+```
+
+Response:
+
+```json
+{
+  "answer": " ... ",
+  "provider": "OpenAI"
+}
+```
+
+The message is required and limited to 2,000 characters. If the OpenAI key is not
+configured, the endpoint returns `503`. Provider failures return a generic gateway
+error; API keys and provider response bodies are not returned to the client.
+
+Configure `OPENAI_API_KEY`, `OPENAI_MODEL`, and optionally
+`OPENAI_TIMEOUT_SECONDS` in the backend environment. The API key must never be
+placed in the React/Vite environment or committed to source control. The backend
+uses OpenAI's Responses API with `store: false`.
+
+AI POST endpoints are rate-limited per authenticated user using Redis. Defaults
+allow 20 requests per 60 seconds. Configure `AI_RATE_LIMIT_MAX_REQUESTS` and
+`AI_RATE_LIMIT_WINDOW_MS`. The filter fails closed if Redis is unavailable.
+
+Smart Search and AI Analytics will be added as separate endpoints in subsequent
+phases. Their query execution and all database access will remain inside Spring Boot.
+
 ## Authentication
 
 Student endpoints require a valid JWT. Registration and login are public.
@@ -95,7 +140,7 @@ Validation:
 All endpoints below require a valid JWT and the role shown in the access matrix.
 
 | Method | Path | Purpose | Required role | Success |
-|---|---|---|---|
+|---|---|---|---|---|
 | POST | `/api/students` | Create one student | ADMIN | 200 |
 | POST | `/api/students/bulk` | Create multiple students | ADMIN | 200 |
 | GET | `/api/students` | List all students | USER or ADMIN | 200 |
